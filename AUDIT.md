@@ -492,3 +492,161 @@ A/A control: strikes −0.09 ±0.29, deaths −0.03 ±0.02.
 3. Long evolution runs with mate scent (and target jaw strength) as brain inputs, to see whether approach and discrimination evolve.
 4. Repeat the half split on `17-10-45` and `long test`.
 5. Disable each creature sense separately to see which carries avoidance.
+
+## A5. Why do aquatic and terrestrial specialists rarely emerge? (2026-12-31)
+
+No simulation code was modified. No fix has been implemented.
+
+### Conclusion
+
+- **Respiration selects strongly for generalists.** Missing the middle costs death by suffocation; the reward for matching a medium is a few percent of energy.
+- **The terrain is fine-grained compared with how fast creatures move.** The median water cell is 32 units from land and the median land cell 44 from water; creatures cover about 70 units per second. A full specialist has 12-20 s of air in the wrong medium, and creatures change medium about 7 times per minute.
+- **Creatures do not choose a habitat.** Brains use the oxygen input to ease off, but do not leave the medium that is draining them.
+- **Swimming specialisation partly defeats itself.** Moving slowly in a medium makes a creature stay there longer.
+- **No implementation defect was found.** The oxygen update reproduces exactly from the documented formula.
+
+### Active rules (code inspection)
+
+| Rule | Location |
+|---|---|
+| Extraction `e` = `aquatic` in water, `1 - aquatic` on land | `world.py:851` |
+| Demand = `0.52 + 0.74 r/(1+r)`; oxygen change = `(2e - demand) dt / 12`, clipped to 0-1 | `respiration.py:13-16`, `world.py:896-900` |
+| `r` = basal (incl. turning, temperature, rest multiplier, neural, smell, night, fins) + digestion + thrust × movement cost | `world.py:850-897` |
+| Genetic basal cost × `1 + swing (1 - 2e)`; swing 0.17 in this save | `respiration.py:8-10`, `world.py:852` |
+| Land slope raises movement cost up to +60%; fins lower it in water | `mobility.py:17`, `world.py:875-876` |
+| Speed × `1 + 0.8 (swim - 0.5)` in water, `1 - 0.8 (swim - 0.5)` on land; water also drags up to 25%. No upkeep, no effect on cost per second | `mobility.py:19-20,39`, `world.py:865` |
+| Brain inputs about habitat: oxygen level, water depth here, slope and depth ahead, temperature mismatch. Not its own `aquatic` or `swim` | `world.py:659-688` |
+
+### 1. Oxygen budget (analytic; `habitat_phys.py`, `habitat_validate.py`)
+
+A creature does not lose oxygen only if `e >= demand / 2`. So one trait value works in **both** media only inside `demand/2 ... 1 - demand/2`:
+
+| Rate `r` | Demand | Trait window for both media | Seconds from full to empty at e = 0 / 0.2 / 0.4 |
+|---|---|---|---|
+| 0.4 | 0.73 | 0.37-0.63 | 16 / 36 / never |
+| 1.0 | 0.89 | 0.45-0.55 | 14 / 25 / 133 |
+| 1.85 | 1.00 | 0.50 only | 12 / 20 / 60 |
+| 2.5 | 1.05 | none | 11 / 19 / 48 |
+
+- Saved creatures run at a median `r` of 1.5-1.95 (five saves), so the window is narrow or closed.
+- In `17-54-19`, median awake thrust is 1.00 (95% of creatures above 0.9). Mean oxygen rate is 2.2 on land and 1.7 in water.
+- An exact generalist (0.5) therefore drains slowly on land at full effort and recovers very slowly in water. Filling from empty takes 109 s at e = 0.5 and 11 s at e = 1 (at `r` = 1).
+- **Standing still does not always help.** With thrust 0, 5-24% of saved bodies still lose oxygen on land and 1-14% in water (five saves), because basal costs alone put demand above their extraction.
+- **Specialist reward:** in `17-54-19`, forcing every body to `aquatic` 1 gives 1.26 energy/s in water against 1.35 at 0.5 (-6%), and 1.60 against 1.51 on land (+6%). Faster refilling is wasted once the reserve is full. At 0.6 or higher every body drains on land; at 0.4 or lower every body drains in water (half thrust).
+
+**A3's 2-11 s at zero oxygen.** Replaying three A3 runs (neural, stock 150, mortality off): 68-76% of zero-oxygen time was on land (3.0-4.4% of land time against 1.4-2.3% of water time), and 83-89% of it was in the medium where that creature extracts less than 0.5. It comes from full-effort movement, land slope costs and traits slightly off 0.5.
+
+### 2. Recorded history in the saves (`habitat_static.py`, no simulation)
+
+Seven older saves no longer load (sleep state format), so six saves were used.
+
+- Mean `aquatic` stayed between 0.48 and 0.53 in every birth cohort of every save, up to 397 generations. Standard deviation ended at 0.03-0.05.
+- `17-54-19`, completed lives:
+
+| Distance of `aquatic` from 0.5 | Lives | Mean life (s) | Offspring | Died of hypoxia |
+|---|---|---|---|---|
+| < 0.05 | 12594 | 349 | 2.04 | 8.8% |
+| 0.05-0.10 | 1607 | 256 | 1.57 | 25.1% |
+| 0.10-0.20 | 253 | 206 | 1.18 | 45.1% |
+
+  `14-36-24`, `17-10-45` and `long test` show the same gradient.
+- Mean `swim` drifted down (towards land speed) in some saves: 0.50 → 0.25 (`17-10-45`), 0.51 → 0.28 (`long test`), 0.49 → 0.42 (`17-54-19`); it stayed near 0.5 in `14-36-24`.
+- No save ever recorded a life with `swim` of 0.8 or more, and no living creature has `swim` and `aquatic` both at a land or water extreme.
+
+### 3. Behaviour (`habitat.py behaviour`, 15 runs)
+
+`17-54-19`, 240 s, 5 seeds, full daylight, natural food, mortality, predation, reproduction and mate steering on. In the blind arms a random half has the input hidden from the brain only; physiology is unchanged. The base arm records the same split without blinding (A/A). 95% t intervals over seeds, not adjusted for multiple comparisons.
+
+| Measure (A = sighted half, B = blinded half) | Base A / B | Oxygen hidden A / B | Terrain hidden A / B |
+|---|---|---|---|
+| Hypoxia deaths per land-minute | 0.058 / 0.044 | 0.049 / 0.076 | 0.053 / 0.052 |
+| Hypoxia deaths per water-minute | 0.027 / 0.021 | 0.026 / 0.034 | 0.027 / 0.015 |
+| Thrust on land, oxygen < 0.25 | 0.91 / 0.89 | 0.90 / 0.98 | 0.90 / 0.89 |
+| Medium changes per minute | 7.2 / 7.3 | 7.2 / 7.1 | 7.1 / 6.9 |
+| Time in water | 49% / 50% | 49% / 50% | 49% / 49% |
+| Share of meals in water | 51% / 51% | 51% / 51% | 53% / 49% |
+
+- **Oxygen is used, to slow down.** Sighted creatures cut thrust on land as oxygen falls. Hiding it raised land hypoxia deaths by 0.028 ± 0.016 per land-minute (A/A difference -0.014 ± 0.009).
+- **Fixed-state probe:** changing the oxygen input from 1.0 to 0.15 changes turn by 0.28 on average, lowers thrust by more than 0.1 in 16% of creature-samples, raises it in none, and raises the sleep output.
+- **No habitat escape.** With oxygen below 0.25 on land, creatures left the medium 6.8 times per minute against 7.1 when full. After oxygen fell below 0.3, 57-64% died and only 3-8% climbed back above 0.6 in the run (the rest were still in between at the end).
+- **Terrain inputs matter little.** Hiding them lowered the water share of meals by about 4 points and did not change land hypoxia.
+- **Inherited traits and actual use differ.** Over 900 creature records of at least 60 s: correlation of time in water with `aquatic` +0.17, with `swim` -0.15; only 0.6% spent more than 90% of the time in one medium.
+- Hypoxia was roughly a fifth of deaths; starvation most of the rest.
+
+The base-arm A/A halves differ in some measures by more than their intervals (net energy, land hypoxia), so intervals understate the noise. Treat the oxygen result as solid in direction (thrust mechanism plus deaths), not in exact size.
+
+### 4. Trait overrides (`habitat.py traits`, 15 runs)
+
+75 creatures cloned three times each; only one trait differs. Random saved positions, full oxygen at the start, natural food, mortality on; births and mate steering off. 240 s, 5 seeds.
+
+| Trait | Alive (min per creature, of 4) | Plant meals per creature | Meals per alive-minute | Time in water | Hypoxia deaths per minute in the bad medium |
+|---|---|---|---|---|---|
+| `aquatic` 0 | 0.90 | 10.5 | 11.6 | 43% | 2.37 (water) |
+| `aquatic` 0.5 | 3.57 | 63.6 | 17.8 | 49% | 0 |
+| `aquatic` 1 | 0.96 | 11.4 | 11.8 | 57% | 2.20 (land) |
+| `aquatic` 0.4 | 2.73 | 26.7 | 9.8 | 50% | 0.26 (water) |
+| `aquatic` 0.5 | 3.18 | 33.9 | 10.6 | 50% | 0 |
+| `aquatic` 0.6 | 2.73 | 26.6 | 9.7 | 51% | 0.24 (land) |
+| `swim` 0 | 3.13 | 29.3 | 9.4 | **63%** | 0.002 land, 0.008 water |
+| `swim` 0.5 | 3.34 | 36.2 | 10.8 | 47% | 0.023 land, 0.003 water |
+| `swim` 1 | 2.47 | 22.1 | 8.9 | **30%** | 0.042 land, 0.000 water |
+
+Meals per creature differ from the 0.5 group by 52-53 (`aquatic` 0/1), 7 (0.4/0.6), 7 (`swim` 0) and 14 (`swim` 1); all intervals exclude zero. Compare rows only within a block: density differs between the three experiments.
+
+- **Respiratory extremes are not viable**: 97-99% die, whichever medium they start in. Even ±0.1 costs about 0.45 minutes of life and 21% of meals.
+- **Time in water barely responds to `aquatic`** (and the difference at the extremes may be survivorship).
+- **Time in water follows speed.** `swim` 0 is slow in water and spends 63% of its time there; `swim` 1 is slow on land and spends 70% on land. Creatures do not steer towards where they move well.
+- **Generalist swim did best here.** `swim` 1 was clearly worst. `swim` 0 was close to 0.5 but still behind, although saved populations sit at 0.25-0.42, so the optimum probably lies between.
+
+**Data caveat:** the script's "spent" and "net energy" figures include the reserve removed at death (`predation.py:366-376`), so they are not reported for these arms. Use the analytic energy figures above. Cost per distance follows from the speed rule: at `swim` 1 it is 1.67× on land and 0.71× in water relative to 0.5 (before drag), and the reverse at `swim` 0.
+
+### Food and terrain
+
+Algae (50% of spawns) is placed in water, fruit and fungi on land, 90% habitat-biased. Land items are worth more (mixed mean 22.5 against 15), so about 60% of spawned energy is on land. Meals split about 50/50 and time in water (49%) is close to the water area (45%): no sign that creatures choose habitat by food. Food distribution was not varied experimentally.
+
+### Cause ranking
+
+| Candidate | Verdict |
+|---|---|
+| Implementation defect | **Not found** |
+| Weak or asymmetric genetic trade-offs | **Main cause (respiration).** Lethal penalty, reward of a few percent. Swim is symmetric with no upkeep and gives weak net selection |
+| Environment and resources | **Main cause (terrain scale).** Patches are crossed within seconds. The role of food distribution is untested |
+| Insufficient neural adaptation | **Contributing.** No habitat-keeping behaviour, so a specialist cannot stay home |
+| Legitimate advantage of generalism | **Yes, under the current rules.** It is the adaptive outcome, not a failure to evolve |
+
+**Unresolved hypotheses**
+- Specialisation may need trait and habitat-keeping behaviour to evolve together, with less fit intermediates. Overrides here are acute: the brains evolved around `aquatic` 0.5.
+- The downward `swim` drift may be a way to spend less time on land, where breathing is harder (supported by the clone arm's low-oxygen episodes: 0.019, 0.031, 0.064 per minute for `swim` 0, 0.5, 1) or a response to richer land food. Not separated.
+- Larger water and land regions might let shore-avoiding behaviour and specialists evolve. Not tested.
+
+### Limitations
+
+- Behaviour and overrides use one saved population; seeds vary random streams, not history.
+- 240 s under full daylight; night, seasons and daily temperature change were not tested.
+- Clones are moved to random positions and do not reproduce.
+- Seven older saves could not be loaded.
+
+### Design options (need a decision; none tested or implemented)
+
+Only if stronger specialisation is wanted. Each changes balance and should be opt-in so existing saves behave as before.
+1. Larger, more separated land and water regions (terrain setting for new worlds).
+2. A softer penalty in the wrong medium, or a larger oxygen reserve.
+3. A larger reward for matching (speed or feeding, not only basal cost).
+4. Let brains perceive their own extraction or whether oxygen is rising.
+
+### Proposed follow-ups (not run)
+
+1. Long evolution in new worlds with large water and land regions, 5 seeds, against the current terrain.
+2. Start populations at `aquatic` 0.2 and 0.8 in such worlds and see whether shore avoidance evolves.
+3. `swim` 0.25 against 0.4 and 0.5 clones, to locate the optimum.
+4. Food placement swapped or unbiased, to test its effect on the `swim` drift.
+
+### Run budget and reproducing
+
+35 of 35 runs: 2 identity checks (5 s; instrumented and plain runs ended identically), 15 behaviour, 15 trait, 3 A3 replays. Single-tick formula checks are not counted.
+
+    .venv\Scripts\python.exe audit_scripts\habitat_static.py
+    .venv\Scripts\python.exe audit_scripts\habitat_phys.py
+    .venv\Scripts\python.exe audit_scripts\habitat_validate.py
+    .venv\Scripts\python.exe audit_scripts\habitat.py check | behaviour | traits
+    .venv\Scripts\python.exe audit_scripts\habitat_a3.py
