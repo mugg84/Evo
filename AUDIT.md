@@ -346,3 +346,149 @@ A1 reported that brain food inputs add little and that straight lines can do as 
 3. If corrected memory is wanted as a design change, make it opt-in for new worlds and compare populations evolved from founders under each representation.
 4. Next experiments: repeat on `14-36-24` and `17-10-45`; zero memory strength, forward/left and averages separately to see what is used; a mixed-competition test of memory on and off.
 
+
+## A4. Are creature-to-creature interactions driven by senses and evolved behaviour? (2026-12-31)
+
+No simulation code was modified. No fix has been implemented.
+
+### Conclusion
+
+- **Evolved brains use creature senses to steer away from neighbours, not towards them.** Disabling those senses makes creatures run into each other more.
+- **No pursuit was found.** Attacks happen when a neighbour that is already in front comes within reach. The target is chosen by code (nearest visible neighbour); the brain only decides whether the attack urge is on.
+- **Avoidance is real but indiscriminate.** It protects against predation (in the active-predation save), but the response is the same for smaller, larger, weak-jawed and strong-jawed neighbours.
+- **Mate approach is almost entirely the hardcoded scent instinct.** It overrides the brain, ignores willingness, and often follows trails of creatures that cannot currently mate.
+
+### Implementation (code inspection)
+
+| Stage | Location | Behaviour |
+|---|---|---|
+| Sight of creatures | `neighbours.py:105-166`, `senses.py:76-83` | Nearest visible neighbour (position, relative size, relative velocity) and nearest per 7 sectors (proximity, size, radial speed). Limited by night reach, FOV, target size, motion and cover |
+| Vibration | `neighbours.py:34-61` | Strongest moving neighbour, same medium, 360°, range 20 land / 40 water |
+| Touch | `neighbours.py:98-100` | One bit, no direction |
+| Pain | `predation.py:322-323`, `world.py:802-804` | Scalar after being hit |
+| Memory | `memory.py:50-52` | Neighbour trace (A3 limitations apply) |
+| Smell | `senses.py:144-168` | Food and carrion only. **Creatures do not smell each other in the brain** |
+| Mate scent | `mating.py:134-245` | Feeds hardcoded steering only; not a brain input |
+| Attack target | `neighbours.py:154-155`, `predation.py:295-304` | Hardcoded: nearest visible neighbour, contact distance + 2. Neural: urge > 0.12 |
+| Mate steering | `mating.py:225-245` | Every awake, mature, fed, off-cooldown adult: 90% of turn and thrust point at the strongest scent puff. Willingness is not checked |
+| Mating | `mating.py:247-301` | Automatic when two willing, eligible, compatible creatures are within 12; no perception needed |
+
+No input describes another creature's attack, armour, willingness or relatedness. A threat can only be judged by size and movement.
+
+### Method
+
+`audit_scripts/interact.py` (`--check`, no argument, then `--report`) and `audit_scripts/interact_brains.py` (static probe, no simulation).
+
+- Saves `17-54-19` (226 creatures) and `13-32-45` (233). `13-32-45` was added because `17-54-19` has almost no predation: no kills in the last recorded minutes (mean attack trait 9%), confirmed by 0 predation deaths in all 5 baseline runs.
+- `13-32-45` has different settings: maturity age and mating cooldown are 12 s (200 s and 30 s in `17-54-19`).
+- Full daylight, natural food, mortality, predation, reproduction and all costs on. 240 s, 5 seeds (random streams). Arms with the same save and seed start from the same state.
+- Arms: **base**; **blind** (a random half of creatures has all creature inputs to the brain zeroed: neighbour, creature sight sectors, touch, vibration, neighbour memory; pain kept); **no instinct** (scent steering weight 0; scent cost kept).
+- The blind half is compared with the sighted half *in the same run*. The base arm records the same split without applying it (A/A control).
+- Same-state probe: on every tick the brain is also evaluated with creature inputs zeroed, from the same recurrent state. "Toward" = turn difference × sign of the neighbour's side.
+- Budget: 34 of 35 runs (30 × 240 s plus 4 × 5 s integrity checks). The checks showed instrumented and uninstrumented runs end in identical states.
+
+Rates are per awake creature-minute unless stated. Intervals are 95% t intervals over 5 seeds, not adjusted for the many comparisons.
+
+### Detection and approach
+
+Blind half against sighted half, blind arm:
+
+| Measure | `17-54-19` sighted → blind | `13-32-45` sighted → blind |
+|---|---|---|
+| Contact onsets / min | 19.10 → 21.85 (+2.75 ±0.32) | 15.61 → 23.09 (+7.48 ±0.39) |
+| In contact within 2 s of first sighting | 12.5% → 14.6% | 7.6% → 13.1% |
+| Plant meals / min | 7.92 → 7.35 (−0.57 ±0.20) | 7.96 → 8.68 (+0.72 ±0.30) |
+
+A/A control (base arm): contact differences −0.08 ±0.43 and −0.38 ±0.55; reach differences within ±0.4 points.
+
+Same-state probe (base arm):
+
+| Measure | `17-54-19` | `13-32-45` |
+|---|---|---|
+| Mean turn toward neighbour from creature inputs | −0.067 ±0.003 | −0.309 ±0.010 |
+| RMS of that turn change | 0.53 | 0.69 |
+| Smaller / similar / larger neighbour | −0.070 / −0.067 / −0.065 | −0.305 / −0.309 / −0.314 |
+| Thrust change | −0.024 | −0.010 |
+
+Static probe (each brain, synthetic same-size neighbour): 2% of brains in `17-54-19` and 0% in `13-32-45` turn towards it by more than 0.1; 18% and 93% turn away by more than 0.1. In `13-32-45`, the 64 creatures with a kill and the 45 with attack ≥ 50% turn away too (means −0.26 and −0.27).
+
+**Deliberate or accidental encounters?** Most contacts were preceded by a sighting within 1 s, but blind creatures show a similar share (83% against 85% sighted in `17-54-19`, 73% against 69% in `13-32-45`) and have *more* contacts. Seeing the other first is a by-product of forward movement, not evidence of navigation. Without the mate instinct, encounters are accidental and partly prevented by steering away.
+
+### Hunting and avoidance (`13-32-45`)
+
+| Blind arm, per minute | Sighted | Blind | Difference |
+|---|---|---|---|
+| Strikes made | 5.54 | 7.64 | +2.09 ±0.50 |
+| Kills made | 0.76 | 1.11 | +0.34 ±0.17 |
+| Times struck | 5.31 | 7.94 | +2.63 ±0.42 |
+| Predation deaths | 0.70 | 1.20 | +0.50 ±0.09 |
+| Strikes per contact-and-ready tick | 0.216 | 0.160 | −0.055 ±0.026 |
+
+A/A control: strikes −0.09 ±0.29, deaths −0.03 ±0.02.
+
+- **Disabling creature senses does not reduce hunting.** Blind creatures strike and kill more, because they collide more and the target is chosen by code. They are less likely to strike on any one contact tick.
+- **Avoidance works:** sighted creatures die to predation 42% less often than blind ones in the same world.
+- **The attack urge barely depends on sensing.** With a sighted neighbour the urge is on 39.9% of ticks in contact and 39.2% apart; without creature inputs 37.7% and 41.3%. In `17-54-19` creature inputs *suppress* the urge (3.7% against 7.2%).
+- **No size selectivity:** strikes on >10% larger and >10% smaller targets are about equal (18.5% and 19.4%).
+- **No pursuit:** with the urge on, the chance of contact after a first sighting is about the same as with it off (7.2% against 6.8%).
+
+### Mating and pheromones
+
+| | `17-54-19` base → no instinct | `13-32-45` base → no instinct |
+|---|---|---|
+| Births in 240 s | 168 → 141 | 705 → 427 |
+| Births per eligible creature-minute | 5.30 → 1.36 | 8.98 → 1.45 |
+| Eligible adults (share of creature ticks) | 3.6% → 12.3% | 8.9% → 34.7% |
+| Contact onsets / min | 17.56 → 17.01 | 14.32 → 9.90 |
+| Predation deaths | 0 → 0 | 584 → 303 |
+
+- **Success depends mainly on the instinct.** Without it each eligible creature breeds 4-6 times less often. Total births fall less, because creatures stay eligible until they meet by chance.
+- **It overrides the brain.** While steered, the mean turn change is 0.71 (outputs span −1 to 1), and 51-54% of neural turns larger than 0.1 are reversed.
+- **It is the only approach behaviour found.** After a first sighting, steered creatures make contact more often than average (15.6% against 11.9%; 19.8% against 6.9%). With the steering weight at 0 the corresponding creatures are at the average (11.2% against 11.7%; 4.9% against 5.1%).
+- **Willingness is ignored but rarely matters:** 4-6% of followed trails involve an unwilling follower or target. About 95% of eligible creatures are willing. Genetic incompatibility blocked almost nothing.
+- **Stale trails:** 55% (`17-54-19`) and 49% (`13-32-45`) of followed trails belong to a creature that cannot currently mate (asleep, cooling down or underfed; in `13-32-45`, 7 of the 49 points are dead owners). Puffs last up to 12 s.
+- **Interference with survival:** in `13-32-45`, eligible creatures with the steering weight at 0 receive 19% of strikes while making up 35% of creature ticks; steered creatures receive 9% of strikes for 9% of ticks. This suggests the instinct cancels the protection from avoidance, but the groups differ in composition (not a controlled test). Removing the instinct also lowers contacts and predation deaths, mixed with the effect of fewer newborns appearing next to their parents.
+- **Feeding:** no interference was measurable; population intake is capped by food supply (A1).
+
+### Classification
+
+**Confirmed implementation bugs**
+- None found.
+
+**Hardcoded behaviour that bypasses neural decisions** (code inspection, effects measured)
+- 90% mate-scent steering of turn and thrust.
+- Attack target and strike range.
+- Automatic mating on contact.
+
+**Meaningful evolved behaviour** (experimental)
+- Steering away from neighbours, which reduces collisions in both populations and predation deaths in `13-32-45`.
+- Fewer attacks in `17-54-19`, where the attack trait has evolved down and creature inputs suppress the urge.
+
+**Potential design flaws** (need a decision)
+1. Brains cannot perceive mate scent, willingness, attack or armour, so neither mate choice nor threat recognition can evolve.
+2. Hunting needs no pursuit: nearest-neighbour targeting plus frequent contacts is enough.
+3. Mate steering ignores whether the trail's owner can still mate.
+4. Mate steering has no exception for danger, pain or anything else.
+
+**Unresolved hypotheses**
+- Why pursuit does not evolve: it may cost more in being hit than it gains, or the mate instinct and crowding already supply enough targets.
+- Whether avoidance evolved mainly against predators or against crowding and competition for food. `17-54-19` avoids weakly despite having no current predation.
+- Whether the instinct raises each creature's predation risk (suggested, not controlled).
+
+### Limitations
+
+- Two saved populations, with different settings; seeds vary random streams, not evolutionary history. Nothing here shows what other or longer-evolved populations would do.
+- Runs diverge after the first differing event, and births and deaths change population composition. Arm-level comparisons (instinct on/off) mix these effects; the within-run half split is the stronger evidence.
+- Newborns are split at random and do not inherit their parent's condition, so evolution during a run is not tested.
+- Zeroing inputs shifts brains away from the inputs they evolved with. The blind half shows what these brains depend on, not what a population evolved without the sense would do.
+- Visual "first sighting" uses only the nearest visible neighbour; detection by sector cells or vibration alone is not counted as an event.
+- Contact onsets count each re-entry into contact range, including jitter from the separation push.
+- Full daylight only.
+
+### Proposed follow-ups (not run)
+
+1. Vary only the steering weight (0, 30, 60, 90%) and hold births fixed, to isolate the instinct's effect on predation risk.
+2. Steer only toward eligible, willing targets, to measure the cost of stale trails.
+3. Long evolution runs with mate scent (and target jaw strength) as brain inputs, to see whether approach and discrimination evolve.
+4. Repeat the half split on `17-10-45` and `long test`.
+5. Disable each creature sense separately to see which carries avoidance.
