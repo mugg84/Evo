@@ -650,3 +650,204 @@ Only if stronger specialisation is wanted. Each changes balance and should be op
     .venv\Scripts\python.exe audit_scripts\habitat_validate.py
     .venv\Scripts\python.exe audit_scripts\habitat.py check | behaviour | traits
     .venv\Scripts\python.exe audit_scripts\habitat_a3.py
+
+## A6. Is sleeping adaptive, and have shelter seeking and sleep timing evolved? (2026-12-31)
+
+No simulation code was modified. No fix has been implemented.
+
+### Conclusion
+
+- **"Sleep" is mostly a one-tick flicker, not rest.** Median bout 0.03 s (one tick); 89-97% of bouts are under 0.5 s; almost none exceed 10 s. Creatures start sleeping 6-28 times a minute.
+- **Evolution has suppressed it.** Saved brains sleep in 0.4-7% of same-state probes (up to 13% when fully tired), against 41% for random weights on the same inputs. Saved history falls from 12-22% asleep in the earliest window to 1-11% in the latest.
+- **It is at best weakly adaptive.** Where it is most common (`long test`, 12%), removing it gave slightly more offspring and twice the suffocation deaths.
+- **Most creatures die before fatigue matters.** Median completed life is 55-286 s; one waking allowance is 420-450 s.
+- **Shelter seeking has not evolved.** Time in cover equals the cover share of the map, tired or not.
+- **Sleep timing has not evolved in any consistent direction.** The 2x day/night difference did not recur in fresh runs from a saved state.
+- **No confirmed bug.** Missing hysteresis is the main design weakness.
+
+### Mechanics (code inspection; settings per save)
+
+| Rule | Location |
+|---|---|
+| Asleep if sleep output > `0.20 - 0.16 × min(1, fatigue)`; re-decided every tick, no hysteresis or minimum bout | `rest.py:72-75` |
+| Fatigue +1 per waking allowance (`(1 - sleep_pct) × day` = 420-450 s); recovers 1 in `sleep_pct × day / metabolism^0.5` = 150-180 s of sleep | `rest.py:88-94` |
+| Fatigue does not depend on movement, activity or food; metabolism changes recovery only. Newborns start at 0 | `rest.py:88-94`, `world.py:98` |
+| Asleep: no turning, thrust, attack, eating, mating or mate steering; basal and thermal cost × 0.45-0.5 | `rest.py:101-104`, `world.py:591,848-864`, `mating.py:229,251` |
+| Awake: basal × `1 + pressure_cost × min(1,f)^2 + debt_cost × clip(f-1,0,1)^2` (each 0.35-0.45) | `rest.py:103-104` |
+| Debt: speed and turning fall by up to 20-30% between fatigue 1 and 2. No damage or death from deprivation | `rest.py:95-97` |
+| Waking is by output falling below threshold, or forced for 1 s by damage | `rest.py:70`, `predation.py:324-326` |
+| Sleepers lose evasion (hit chance 1.00 against 0.71-0.76 awake); damage multiplier 100% | `predation.py:312-317` |
+| Cover hides creatures (up to 75%, less at short range) and food (35% shorter sight). No effect on sleep or physiology | `rest.py:39-45`, `neighbours.py:116-122`, `senses.py:63-65` |
+
+Brain inputs relevant to sleep: energy, light, fatigue (capped at 1), cover here and ahead (no left/right), oxygen, senses of creatures and food. There is no clock. Sleeping and waking are neural decisions; the fatigue threshold, forced waking and everything sleep does are hardcoded. Being awake with low thrust is a separate form of rest: it saves movement cost but builds fatigue and allows eating.
+
+### 1. Saves (`sleep_static.py`, no simulation)
+
+| Save | Asleep day / night, all history | Living fatigue median / share >1 | Median life (s) | Lives longer than one allowance |
+|---|---|---|---|---|
+| `13-32-45` | 5.6% / 4.9% | 0.09 / 0% | 55 | 0.3% |
+| `14-12-37` | 20.8% / 16.0% | 0.37 / 13% | 220 | 20% |
+| `14-36-24` | 4.3% / 2.9% | 0.49 / 20% | 235 | 22% |
+| `17-10-45` | 8.7% / 4.6% | 0.34 / 4% | 249 | 16% |
+| `17-54-19` | 4.3% / 3.6% | 0.47 / 12% | 286 | 30% |
+| `long test` | 8.9% / 5.1% | 0.36 / 9% | 251 | 17% |
+
+6-58% of living creatures older than 60 s had never slept, depending on the save.
+
+### 2. Physiology (`sleep_probe.py physio`, one forced tick per state)
+
+| Save | State | Energy/s, fatigue 0 → 2 | O2 rate r, fatigue 0 → 2 | Share losing oxygen |
+|---|---|---|---|---|
+| `17-54-19` | awake | 1.92 → 2.41 | 1.88 → 2.43 | 48% → 78% |
+| `17-54-19` | asleep | 0.95 | 0.85 | 3% |
+| `17-10-45` | awake | 2.16 → 2.93 | 1.81 → 2.56 | 44% → 86% |
+| `17-10-45` | asleep | 1.23 | 0.84 | 0% |
+| `13-32-45` | awake | 2.44 → 2.86 | 2.05 → 2.49 | 58% → 70% |
+| `13-32-45` | asleep | 1.18 | 0.74 | 4% |
+
+- Sleep saves about 0.9-1.3 energy/s and refills oxygen. It also gives up eating: in `17-54-19` a waking second absorbs about 2.1 energy, so a second asleep is about 1 energy worse than a second awake.
+- Full deprivation (fatigue 2) adds 0.4-0.8 energy/s and slows movement. Few creatures live long enough to reach it.
+
+### 3. Neural probes (`sleep_probe.py brains`, six saves)
+
+- **Fatigue:** raising the input from 0 to 1 changes the share asleep by -1 to +2 points through the network; the hardcoded threshold adds 0.5-12 points.
+- **Light, energy, cover:** effects are small (mostly under 7% of creatures change state) and differ in sign between saves. For example, cover here raises the sleep output in `13-32-45` and `long test` and lowers it in `17-54-19`.
+- **Oxygen:** the most consistent input. Low oxygen raises the sleep output in all six saves (+0.02 to +0.19).
+- **Threats:** a creature ahead never wakes sleepers reliably (0-0.9% of creatures wake), and in `long test` raises the sleep output.
+- The random-weight control keeps the saved creatures and inputs but redraws weights without recurrence; it is not a simulation of real founders.
+
+### 4. Behaviour (`sleep_run.py`, 30 runs of 600 s = one day/night cycle, 5 seeds, natural light and food)
+
+Groups are random halves (or thirds) of one population, sharing food. 95% t intervals over seeds, not adjusted for multiple comparisons.
+
+| Measure (base runs) | `17-54-19` | `13-32-45` | `long test` |
+|---|---|---|---|
+| Asleep, day / night | 0.9% / 0.9% | 2.9% / 4.5% | 11.8% / 12.3% |
+| Bouts under 0.5 s | 97% | 92% | 89% |
+| Time with fatigue >1 | 14% | 0% | 11% |
+| Predation deaths per creature-minute | 0.00 | 0.65 | 0.16 |
+
+| `long test` arm | Difference from the group behaving normally |
+|---|---|
+| Sleep disabled | offspring/min +0.015 ±0.013; suffocation/min +0.017 ±0.012 (0.017 → 0.035); meals/min +0.82 ±0.40; total deaths and predation unchanged |
+| Fatigue input hidden | nothing outside its interval, including time asleep (-0.4 ±2.6 points) |
+| Forced 90 s nap at midday, against never sleeping | offspring/min -0.045 ±0.028; suffocation -0.022 ±0.003; deaths -0.037 ±0.037 |
+| Forced 90 s nap at midnight, against never sleeping | offspring/min -0.021 ±0.028; suffocation -0.014 ±0.020; deaths -0.025 ±0.004 |
+| Midnight against midday nap | offspring/min +0.023 ±0.012; other measures within their intervals |
+
+- A consolidated nap tends to trade offspring for fewer deaths. The never-sleeping group in that arm is also denied its own one-tick sleep.
+- A midnight nap cost fewer offspring than a midday nap. It is one comparison among many, so treat it as a lead. Brains did not show a matching preference.
+
+### 5. Day against night
+
+- Saves show day/night ratios of 1.15-1.9 over their histories (2-2.6 in some windows of `17-10-45` and `long test`).
+- One-day runs from saved states gave ratios of 0.6-1.0. Four-day repeats on `long test` (`sleep_daynight.py`, 3 runs of 2400 s) gave 0.77-1.56 per day with no consistent sign.
+- Probes on the same states show the light input shifting sleep by 1-3 points, in a direction that depends on the state and save.
+- Night meals per minute are close to day meals (A1), so there is little food reason to prefer either.
+- **Cause of the historical asymmetry: unresolved.** It is not a fixed response to light in the current brains. Food availability and predation were not varied as causes.
+
+### 6. Shelter and predation
+
+- **No navigation to cover.** Awake time in cover is 24-26% against 24.6% of the map. Tired creatures enter cover no more often (34 against 36 entries/min in `13-32-45`, 16 against 19 in `long test`).
+- **Where sleep starts:** in cover 43% of onsets in `13-32-45` (30% three seconds earlier), 34% in `long test` (28%), 16% in `17-54-19` (23%). This follows each save's cover response of the sleep output; with flickering bouts it is not evidence of deliberate approach.
+- **Cover works at the sensing level:** with cover removed, in-reach targets standing in cover rise from 168 to 270 (`shelter_probe.py`, -38% with cover).
+- **It showed no realised protection:** hits per creature-minute were about equal in cover and open (`13-32-45` 3.71 against 3.68; `long test` 1.27 against 1.21). Why is unresolved; positions are not randomised.
+- **Sleeping was not riskier overall:**
+
+| Kills per 1,000 creature-min (hits) | Awake open | Awake cover | Asleep open | Asleep cover |
+|---|---|---|---|---|
+| `13-32-45` | 656 (3681) | 658 (3707) | 508 (3427) | 504 (2943) |
+| `long test` | 173 (1214) | 154 (1272) | 70 (950) | 99 (1108) |
+
+  This is an association, and asleep states are mostly single ticks. The controlled arm agrees: disabling sleep left predation deaths unchanged (-0.009 ±0.015/min).
+- **Threats do not wake creatures.** Only damage does (0.1-0.2% of bouts end that way).
+
+### Classification
+
+| Kind | Finding |
+|---|---|
+| Confirmed implementation bugs | None |
+| Hardcoded | Fatigue threshold, effects of sleep, debt penalties, damage wake-up, cover detection |
+| Evolved | Suppression of sleep; a modest sleep response to low oxygen |
+| Weak selection | Fatigue (lives too short); sleep timing; cover use |
+| Design weaknesses | No hysteresis or minimum bout, so "sleep" is a duty-cycle brake; no directional cover input; deprivation is never harmful enough to matter within a typical life |
+| Unresolved | Historical day/night difference; why cover gives no realised protection; what drives the flicker (recurrence or input feedback) |
+
+### Limitations
+
+- Behavioural arms use mainly `long test`; one evolutionary history each. Overrides are acute, and brains did not evolve under them.
+- Groups share food, so meals in one group affect the other.
+- 600 s is one day; seeds vary random streams from one starting moment.
+- "Spent energy" for awake creatures in predation saves is net of meat eaten in the same step, so compare energy costs using section 2.
+- Kills asleep are few in `long test` (58).
+
+### Recommendations (for review; nothing implemented)
+
+1. Decide whether sleep should be a sustained state. If so, add separate fall-asleep and wake thresholds or a minimum bout, as an opt-in rule so saved worlds behave as before.
+2. Make deprivation matter within a typical life (shorter waking allowance, or a stronger early penalty) before expecting sleep or shelter behaviour to evolve.
+3. Give cover a benefit to sleepers (for example recovery speed) and a left/right cover input if shelter seeking is wanted.
+4. Next experiments: evolve from founders with a minimum bout; randomised placement in and out of cover to measure protection; food and predation switched off to locate the day/night difference.
+
+### Run budget and reproducing
+
+35 of 35 runs: 2 identity checks (5 s; instrumented and plain runs ended identically), 30 behaviour runs, 3 four-day runs. Single-tick and sensing-only probes are not counted. `sleep_run.py` stores its raw results in the system temp directory.
+
+    .venv\Scripts\python.exe audit_scripts\sleep_static.py
+    .venv\Scripts\python.exe audit_scripts\sleep_probe.py brains | physio
+    .venv\Scripts\python.exe audit_scripts\shelter_static.py
+    .venv\Scripts\python.exe audit_scripts\shelter_probe.py
+    .venv\Scripts\python.exe audit_scripts\sleep_run.py check | run | report
+    .venv\Scripts\python.exe audit_scripts\sleep_daynight.py
+
+## Consolidated summary, A1-A6 (2026-12-31)
+
+No production code was changed in any audit. **No confirmed implementation bug was found** in the areas examined.
+
+### Working mechanisms
+- Food can only be eaten when detected (A1); perception moves food between individuals when food is scarce, strongly for night vision (A2).
+- Evolved steering gives 2.0-4.2 times straight-line or random intake, and brains rely on sensory memory (A3).
+- Creature senses are used to avoid neighbours, which reduces predation deaths where predation is active (A4).
+- The oxygen rules reproduce exactly from their formula, and brains slow down when oxygen is low (A5).
+- Sleep lowers energy use and restores oxygen; cover reduces what can be seen and targeted (A6).
+
+### Implementation bugs
+- None confirmed.
+
+### Architectural and design limitations
+- Population intake is capped by food regeneration, so "meals per minute" hides perception quality (A1, A2).
+- Sensory memory directions are not rotated with the creature (A3); existing brains depend on the current form.
+- Mate scent, willingness, attack and armour are not brain inputs; attack target and mate steering are hardcoded (A4).
+- Matching a medium pays a few percent, missing the middle kills; terrain patches are crossed in seconds (A5).
+- Sleep has no hysteresis, fatigue rarely matters within a lifetime, and cover has no directional input (A6).
+
+### Meaningful emergent behaviour
+- Food-directed steering and use of memory traces (A3).
+- Rising night-vision gene (A1, A2).
+- Avoiding neighbours; lower attack urge in one save (A4).
+- Holding respiration near generalist and slowing on low oxygen (A5).
+- Suppressing sleep (A6).
+
+Not found: pursuit, habitat seeking, shelter seeking, consistent sleep timing.
+
+### Recommended improvements, by priority (need decisions; none implemented)
+Any change should be opt-in so saved worlds and CPU performance are preserved.
+1. **State the intent** for darkness, specialisation and sleep. Most findings are design choices, not defects.
+2. **Sleep as a sustained state** (hysteresis or minimum bout) with deprivation that matters within a life (A6).
+3. **Give brains the information to choose:** mate scent and threat traits, directional cover, own respiratory trait or oxygen trend (A4-A6).
+4. **Make mate steering conditional:** eligible trail owners only, and yield to danger (A4).
+5. **Terrain and respiration trade-off**, if specialists are wanted (A5).
+6. **Better statistics:** intake by sense-gene band, sleep bout length, predation exposure by state (A2, A6).
+7. Leave memory directions unchanged in existing saves (A3).
+
+### Unresolved questions
+- Whether scarcity or evolved brains produce the large night-vision advantage (A2).
+- Why pursuit does not evolve, and whether mate steering raises predation risk (A4).
+- Whether specialists would evolve in coarser terrain (A5).
+- The cause of the historical day/night sleep difference and of the missing cover protection (A6).
+- "Excessive predation and armour saturation" (listed in HANDOVER open issues) was not part of A1-A6.
+
+### Experimental limitations
+- Few evolved histories (mostly `17-54-19`, `13-32-45`, `long test`); seeds vary random streams, not evolution.
+- Acute overrides and input ablations show what current brains depend on, not what would evolve.
+- Short windows (60-600 s, some 2400 s); no long evolution experiments.
+- Six older saves cannot be loaded (sleep state format).
