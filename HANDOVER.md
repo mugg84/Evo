@@ -5,6 +5,7 @@
 
 ## Investigated
 - Night-time feeding (2026-12-31): sensing, memory, brain, mate steering, movement, feeding and food supply
+- Paired-clone sensory competition (2026-12-31): night vision and smell, 3 world setups, 5 seeds
 
 ## Findings
 Details and evidence: AUDIT.md, section A1.
@@ -13,14 +14,18 @@ Details and evidence: AUDIT.md, section A1.
 - Night sight plus light-independent, 360-degree smell still exceed the mouth radius
 - With food held constant, perception does matter in some populations (large variation)
 - Mate-seeking instinct alters about 4% of awake ticks; not a main cause of night feeding
+- A2: in evolved `17-54-19` (food-limited), night-gene-100% clones take 75.5% of plant meals at night; in daylight the gene is only a cost
+- A2: with fresh genomes (food abundant) night vision roughly breaks even; smell's advantage is at or near the noise floor
 
 ## Modified Files
 - AUDIT.md (new), HANDOVER.md
 - audit_scripts/ (new, read-only diagnostics). No simulation code changed
+- A2: added audit_scripts/compete.py
 
 ## Test Results
 - Night / day plant meals per awake minute in three long reports: 0.85-1.02
 - 60 s paired runs, 5 worlds: night without food sight 0.92, without smell 1.04, without both 0.01, food supply x3 2.71 (all relative to night)
+- A2: 180 runs of 240 s; clone assertions passed, population constant; A/A noise about 0.2 meals per awake minute
 
 ## Open Issues
 - Nighttime feeding efficiency unchanged despite reduced perception (cause analysed; awaiting review)
@@ -30,12 +35,12 @@ Details and evidence: AUDIT.md, section A1.
 - Lack of aquatic specialisation
 
 ## Unresolved Questions
-- Does perception change which creatures get food, even when total intake is fixed?
+- Is the large night-vision advantage caused by food scarcity, evolved brains, or both? (one saved population only)
 - Why does straight-line movement beat evolved steering in some populations?
 - What drives the night-vision gene up (feeding, predation or other)?
 - How much do brains use the sensory-memory inputs?
 
 ## Recommended Next Steps
 - Review AUDIT.md A1 and decide the intent: should darkness reduce feeding?
-- Before changing balance, run the fixed-population and regeneration-sweep experiments (AUDIT.md A1)
+- Run the A2 follow-ups: more evolved saves, lower regeneration for fresh worlds, intermediate night-gene levels, predation on
 - Implement no fixes until approved

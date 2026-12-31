@@ -129,3 +129,103 @@ Rough geometric estimate (not an experiment): at about 54 px/s, a 14 px mouth sw
 Run from the repository root with the project environment (`.venv\Scripts\python.exe audit_scripts\exp.py 60`). NumPy 1.x, which the project does not support (`pyproject.toml` requires 2.x), crashes the native kernel because its default integers are 32-bit on Windows.
 
 The scripts only read saves and reports. Saves made before 17.3 do not load.
+
+## A2. Do better senses help an individual competing for the same food? (2026-12-31)
+
+No simulation code was modified. No fix has been implemented.
+
+### Conclusion
+
+**Yes, clearly, for night vision in the evolved, food-limited world.** Total consumption stayed pinned to regeneration (eaten ÷ spawned 0.99-1.00), but at night the night-gene-100% clones took **75.5%** of plant meals, and every seed gave almost the same result. In daylight the same gene is pure cost. So flat population intake (A1) does not mean perception is irrelevant: it moves food between individuals.
+
+**Night vision helps much less with fresh genomes**, where food was abundant. There the extra intake roughly pays for the upkeep and no more.
+
+**Smell gives at most a small advantage**, mostly close to the measurement noise.
+
+This answers A1's unresolved question "does perception decide which creature gets the food?" for `17-54-19`: yes at night.
+
+### Design
+
+`audit_scripts/compete.py` (`.venv\Scripts\python.exe audit_scripts\compete.py`; 180 runs of 240 s, about 12 minutes).
+
+- Half of the population is sampled and each creature is cloned into an A/B pair: same genome, brain weights and state, memory, energy, oxygen, heading, fatigue and predation record. An assertion checks this before every run. Population size equals the original (300 fresh, 226 saved).
+- Only the tested trait differs: night gene 0 (A) vs 1 (B); smell trait 0 (A) vs inherited, mean 0.36-0.40 (B); or nothing (A/A noise control).
+- Start positions are assigned at random, and every run is repeated with each pair's two positions exchanged.
+- Five seeds. Each seed value below is the mean of the two exchanged runs. Intervals are 95% t intervals across seeds, not adjusted for the many comparisons.
+- Light is clamped to full day or full night. Sensory upkeep is charged as normal.
+- Disabled: births, predatory strikes, death. Also disabled: mate steering and its scent cost, because without births most adults would stay mate-ready and be steered 90% of the time.
+- A creature that would have died is kept at energy 0.05 or oxygen 0.01; unpaid cost and time at zero are logged.
+
+Worlds: `17-54-19` (saved, mean night gene 0.54); `fresh` (`config.toml`, seed varies, terrain fixed); and a supplementary `fresh-lean` (food cut to 40 at the start).
+
+**`fresh-lean` did not achieve its purpose.** Founders eat more slowly than food regenerates, so stock climbed back to the cap (mean about 290 of 300). Neither fresh variant tests competition under regeneration limits; only `17-54-19` does (mean stock 43-72 of 300).
+
+### Night gene 100% (B) vs 0% (A)
+
+Per creature over 240 s. Energy is in model units. "Net" is food value eaten (before the capacity cap) minus all expenditure.
+
+| World, light | Meals / awake min, A → B | B share of plant meals | Food energy, B−A | Net energy, B−A | Upkeep, B−A |
+|---|---|---|---|---|---|
+| `17-54-19`, night | 3.58 → 11.46 (+7.88 ±0.11) | 75.5% | +529 ±9 | **+525 ±7** | +19.2 |
+| `17-54-19`, day | 7.46 → 7.35 (−0.11 ±0.24) | 49.6% | −6 ±16 | −24 ±16 | +19.2 |
+| `fresh`, night | 2.57 → 3.19 (+0.62 ±0.33) | 52.7% | +14 ±11 | +8 ±13 | +19.2 |
+| `fresh`, day | 3.23 → 3.25 (+0.02 ±0.23) | 50.2% | +1 ±11 | −19 ±10 | +19.2 |
+| `fresh-lean`, night | 2.41 → 3.00 (+0.59 ±0.14) | 52.8% | +13 ±7 | +8 ±6 | +19.2 |
+| `fresh-lean`, day | 3.02 → 3.06 (+0.04 ±0.19) | 50.4% | +3 ±9 | −17 ±8 | +19.2 |
+
+`17-54-19` at night, further detail:
+
+| Measure | A (gene 0) | B (gene 100%) |
+|---|---|---|
+| Energy actually absorbed | 236 | 632 |
+| Movement expenditure | 148 | 136 |
+| Total expenditure | 499 | 503 |
+| Awake | 99.3% | 95.6% |
+| Creatures that ever hit zero energy | 97% | 9% |
+| Seconds at zero energy (of 240) | 87 | 1.2 |
+| Unpaid energy cost | 55 | 1.0 |
+| Time near full reserve | 0% | 11% |
+
+B ate more than its clone in every pair on average across seeds. In the fresh worlds B won only 52-58% of pairs on meals.
+
+In fresh worlds at night, B also slept more (awake 70% vs 78%) and moved less (movement −7), so meals per awake minute (+25%) overstates the gain in meals per creature (+11%).
+
+### Smell on (B) vs off (A)
+
+| World, light | Meals / awake min, B−A | B share of plant meals | Net energy, B−A | Upkeep, B−A |
+|---|---|---|---|---|
+| `17-54-19`, night | +0.12 ±0.18 | 50.4% | +4 ±15 | +3.3 |
+| `17-54-19`, day | +0.33 ±0.09 | 51.1% | +16 ±8 | +3.3 |
+| `fresh`, night | +0.12 ±0.13 | 51.0% | +2 ±5 | +3.1 |
+| `fresh`, day | +0.04 ±0.13 | 50.5% | −1 ±4 | +3.1 |
+| `fresh-lean`, night | +0.10 ±0.09 | 50.8% | +1 ±4 | +3.1 |
+| `fresh-lean`, day | +0.06 ±0.20 | 50.6% | −1 ±9 | +3.1 |
+
+Food energy gains from smell roughly equal its upkeep, except possibly in `17-54-19` by day.
+
+### Depletion
+
+Oxygen never reached zero in any run. Energy depletion was rare in the fresh worlds (2-5% of creatures, under 1 s on average) and common in `17-54-19` (about 37-45% of creatures, 12-18 s, in the day and A/A cells).
+
+### Noise floor (A/A control)
+
+Identical clones gave B−A between −0.16 and +0.04 meals per awake minute. In `17-54-19` both A/A cells leaned slightly against B (about −0.14, net −9 to −11), with intervals that just reach or exclude zero. The two cells share seeds and layouts, so they are not independent. Treat differences below about ±0.2 meals per awake minute, or ±15 energy, as not established. The night-gene result in `17-54-19` is about 40 times this floor; the smell results are at it.
+
+### Limitations
+
+- The food-limited result rests on **one saved population**. Seeds change which creatures are cloned, where they start and the random streams, not the evolutionary history.
+- Food scarcity and evolved brains differ together between `17-54-19` and fresh, so this cannot say which produces the large effect.
+- Gene 0 vs 100% is an extreme contrast. The saved brains evolved around 0.54. It says nothing about the shape of the benefit in between; upkeep grows with the square of the gene.
+- No death: starving A clones kept competing, which real creatures would not. Differences after first depletion are not what a live run would show.
+- No predation or mate seeking, both of which may reward or punish sight.
+- Meals count plant items; carrion (only from carcasses already in the save) appears in energy.
+- 240 s under one clamped light level, not a full day and night.
+
+### Recommendations (for review; nothing implemented)
+
+1. Do not treat flat population intake as a sensory defect. Night vision already gives a strong competitive advantage when food is scarce.
+2. Decide whether darkness should also lower *total* feeding. If so, that is a food supply or geometry question, not a sensing fix.
+3. Consider showing meals by night-gene and smell-gene band in the statistics, since population meals per minute hides this effect.
+4. Next experiments: (a) repeat on `14-36-24` and `17-10-45`; (b) lower `regeneration_per_second` until fresh worlds are food-limited, to separate scarcity from brain evolution; (c) night gene 0/25/50/75/100% for the cost-benefit curve; (d) re-enable predation.
+5. Review whether smell's cost and benefit are intended to be this close to neutral.
+
