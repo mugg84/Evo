@@ -1,0 +1,68 @@
+# Rates use simulated seconds. Angles use degrees.
+# Probabilities and fractions range from 0.0 to 1.0.
+
+[world]
+width = 1200
+height = 800
+ticks_per_second = 30
+random_seed = 42
+
+[food]
+initial_count = 300
+max_count = 500
+regeneration_per_second = 10.0
+energy_per_item = 30.0 # Algae
+# Spawn percentages apply to initial and regenerated items. Algae take the remainder.
+fruit_percent = 0.0
+fungi_percent = 0.0
+fruit_energy = 45.0
+fungi_energy = 15.0
+
+[organisms]
+initial_population = 100
+initial_energy = 100.0
+max_energy = 200.0
+max_speed = 60.0
+max_turn_degrees_per_second = 180.0
+basal_energy_per_second = 1.0
+extra_energy_per_second_at_max_speed = 2.0
+feeding_radius = 5.0
+
+[brain]
+sensory_range = 100.0
+field_of_vision_degrees = 180.0
+hidden_neurons = 8
+
+[evolution]
+reproduction_energy_threshold = 160.0
+offspring_energy_fraction = 0.50 # Share of the parent's current energy
+mutation_probability_per_weight = 0.05
+mutation_strength = 0.10 # Standard deviation of a weight change
+
+[display]
+max_fps = 60
+simulation_speed = 1.0 # 1.0 = real time
+
+[genetics]
+enabled = 1
+minimum = 0.5
+maximum = 2.0
+variation_pct = 10.0
+mutation_pct = 10.0
+strength_pct = 5.0
+# Sensory share of baseline maintenance at neutral genes, in percent
+sense_share_pct = 15.0
+# Additional energy per second at full neutral turn
+turn_cost = 0.2
+
+[diet]
+enabled = 1
+# Founder efficiencies in percent. Variation and mutation size are percentage points.
+algae_pct = 80.0
+fruit_pct = 80.0
+fungi_pct = 80.0
+spread_pct = 10.0
+mutation_pct = 10.0
+strength_pct = 5.0
+# Energy per simulated second per fully efficient digestive system.
+upkeep = 0.18

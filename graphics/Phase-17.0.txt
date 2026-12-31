@@ -1,0 +1,21 @@
+Evolution 17.0 | Advanced senses
+Close Evolution, extract over 16.9 next to main.py, replace matching files
+and start a new simulation. Old saves are unsupported. config.toml is untouched.
+
+Settings > Perception > Advanced senses. All three default on.
+Pain requires predation. Post-armour health loss accumulates up to 100%
+and halves every 0.5 simulated seconds. The next decision receives it.
+Touch requires interactions. It signals overlapping or touching creatures
+in any direction at sensing time, including in darkness. No obstacle sensor.
+These two inputs leave behaviour to the neural network.
+Night vision requires body genes. The gene restores a fraction of missing
+sight range. With 10% base visibility and a 50% gene, effective sight is 55%.
+Founders centre on 10% with half the body spread on either side, clipped
+to 0–100%. One parent's value is sampled, then body mutation rules apply.
+With day/night active the continuous upkeep is 0.08 x gene fraction squared
+per simulated second by default. Full daylight range remains unchanged.
+
+Inspector > Vision & feeding shows the current values. No extra graphs.
+World CSV columns night_gene_mean_pct, pain_mean_pct, touch_last_tick_pct
+are snapshots of living creatures at export time, not interval event rates.
+Group rows include night_gene_mean_pct. Disabled signals are blank.
