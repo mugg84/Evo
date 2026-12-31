@@ -229,3 +229,120 @@ Identical clones gave B−A between −0.16 and +0.04 meals per awake minute. In
 4. Next experiments: (a) repeat on `14-36-24` and `17-10-45`; (b) lower `regeneration_per_second` until fresh worlds are food-limited, to separate scarcity from brain evolution; (c) night gene 0/25/50/75/100% for the cost-benefit curve; (d) re-enable predation.
 5. Review whether smell's cost and benefit are intended to be this close to neutral.
 
+## A3. Do evolved steering and sensory memory beat simpler movement? (2026-12-31)
+
+Save `17-54-19` only (226 creatures). No simulation code was modified. No fix has been implemented.
+
+### Conclusion
+
+- **Evolved steering gives a large advantage at every food density:** 4.2 times straight-line intake at 50 items, 3.0 times at 150 and 2.0 times at 450.
+- **The brains make heavy use of sensory memory, and it helps:** disabling it lowers intake by 23% at 150 items.
+- **Remembered directions go stale quickly**, yet rotating and translating them into the current frame **lowers** intake by 5%. The saved weights work with the representation they evolved on.
+
+### Method
+
+`audit_scripts/steering.py` (`--check`, then `steering`, then `memory`). 45 steering runs plus 10 memory runs, 240 s each, about 5 minutes in total.
+
+- Food held at 50, 150 or 450 items (cap overridden, refilled every tick). The saved stock was 42 of 300.
+- Full daylight. Five seeds (food placement and random streams). Arms with the same seed and stock start from an identical state.
+- Disabled: births, death, predatory strikes, mate steering and its scent cost.
+- **Depleted creatures** stay alive at effectively zero energy (`1e-300`), keep moving and can still eat. No energy is added: a small amount is lent only for the duration of the upkeep step and taken back (asserted every tick). Unpaid cost, events and time at zero are logged. Oxygen is floored at `1e-9`.
+- Movement arms change only the turn output. Thrust, rest decisions and movement physics stay as evolved; mean speed was within 5% across arms.
+  - *Straight:* turn = 0.
+  - *Random:* turn drawn from ±0.8 and held for 1 s, matching the population's mean turn size of about 0.4.
+- Memory arms: *existing*; *off* (all 18 memory inputs zero); *corrected* (the five directional traces re-expressed in the current position and heading; strengths and the three running averages unchanged). `--check` verifies the frame correction for a stationary target. The existing-memory arm is the neural steering arm at 150.
+
+### Experiment 1: steering (mean of five seeds; per creature over 240 s)
+
+| Stock | Arm | Meals / awake min | Food energy (gross) | Absorbed | Net (gross − costs) | Distance | Movement cost | Meals / 1000 distance | Ever at zero energy |
+|---|---|---|---|---|---|---|---|---|---|
+| 50 | neural | 8.32 | 563 | 535 | +60 | 16151 | 144 | 2.02 | 28% |
+| 50 | straight | 1.98 | 135 | 135 | −359 | 16483 | 147 | 0.47 | 100% |
+| 50 | random | 1.81 | 123 | 123 | −379 | 16311 | 146 | 0.44 | 100% |
+| 150 | neural | 17.42 | 1161 | 648 | +666 | 15405 | 138 | 4.37 | 1% |
+| 150 | straight | 5.76 | 387 | 386 | −102 | 16233 | 145 | 1.39 | 69% |
+| 150 | random | 5.27 | 352 | 351 | −145 | 16100 | 144 | 1.27 | 78% |
+| 450 | neural | 33.18 | 2161 | 652 | +1669 | 15064 | 135 | 8.31 | 0% |
+| 450 | straight | 16.31 | 1064 | 628 | +590 | 14978 | 134 | 4.13 | 1% |
+| 450 | random | 14.98 | 964 | 623 | +487 | 14720 | 131 | 3.80 | 3% |
+
+- Every intake difference from neural had the same sign in all five seeds. Seed-to-seed standard deviation of meals per awake minute was at most 0.24.
+- "Gross" counts the value of all food eaten; "absorbed" is what fitted into reserves. At 450, reserves are full 63% of the time for neural steering, so absorbed energy barely differs even though food removed differs twofold.
+- Total expenditure differed by under 4%, so the advantage comes from intake.
+- Creatures reached zero oxygen for 2-11 s on average in all arms. In a live run that is fatal.
+
+### Experiment 2: sensory memory
+
+**Saved weights.** Memory inputs are connected with weights comparable to live senses (RMS 0.235-0.248, against 0.29-0.31 for sight sectors and smell, 0.56 for direct food inputs). Under 2% are exactly zero, although founders start at zero. Their input values are larger than the live food senses (RMS 0.43 against 0.10-0.29).
+
+**Output change with recurrent state fixed** (sampled once a second in the neural arm at 150; about 52,000 creature-samples per run):
+
+| Inputs zeroed | Mean change in turn | Share changing turn by >0.1 | by >0.5 | Mean change in thrust |
+|---|---|---|---|---|
+| Sensory memory | 0.360 | 83% | 27% | 0.037 |
+| Food sight | 0.329 | 72% | 26% | 0.030 |
+| Smell | 0.014 | 5% | 0% | 0.002 |
+
+Mean turn size without ablation was 0.40. Memory is far above the negligible threshold set beforehand (mean change < 0.05 and fewer than 5% of samples changing by > 0.1), so the behavioural comparison was run.
+
+**Representation** (`memory.py:36-45`). A sighting stores strength 1 plus forward and left offsets, divided by sight range, in the observer's frame at that moment. All three decay with a 2 s half-life. Turning and movement are never applied, which the module header states (`memory.py:6-7`).
+
+**Staleness** at 150 items (angle between the stored bearing and the true bearing of the remembered point; moving neighbours are treated as stationary):
+
+| Trace age | Share of traces | Median bearing error | Error > 90° |
+|---|---|---|---|
+| 0-0.5 s | 28% | 31° | 14% |
+| 0.5-1 s | 16% | 88° | 48% |
+| 1-2 s | 20% | 113° | 65% |
+| 2-4 s | 20% | 119° | 68% |
+| 4-9 s | 15% | 110° | 62% |
+
+Weighted by trace strength, the mean error is 76° (88° at 50 items, 62° at 450). Traces include items since eaten.
+
+**Behaviour** at 150 items:
+
+| Memory | Meals / awake min | Difference (95% interval) | Meals / 1000 distance | Net | Time near full reserve |
+|---|---|---|---|---|---|
+| Existing | 17.42 | | 4.37 | +666 | 34% |
+| Off | 13.45 | −3.97 ±0.05 | 3.34 | +383 | 19% |
+| Corrected | 16.48 | −0.94 ±0.24 | 4.09 | +597 | 31% |
+
+Removing memory also removes an input the weights were tuned around, so the 23% loss is the dependence of these brains, not the value memory would have to a population evolved without it. The same applies to the corrected arm: it does not show that correct directions are worse in principle.
+
+### Relation to earlier findings
+
+A1 reported that brain food inputs add little and that straight lines can do as well. That concerned **total intake under natural regeneration**, which is capped by supply. With the stock held constant, this population's steering is decisive. A1's founder result (straight beats evolved steering) is not tested here.
+
+### Classification
+
+**Confirmed bugs**
+- None found.
+
+**Potential design flaws**
+- Memory directions are not updated for turning or movement, so most traces older than 0.5 s point the wrong way. It is documented behaviour; whether it is intended to matter this much needs a decision.
+
+**Legitimate emergent behaviour**
+- Food-directed steering that doubles to quadruples intake.
+- Reliance on raw memory traces as they are represented.
+
+**Unresolved hypotheses**
+- What the brains use stale traces for (for example as a record of recent turning, or a "food was near" signal carried by strength). Not tested.
+- Whether a population evolved with corrected memory would beat one evolved with raw memory.
+- Whether the steering advantage also appears as an individual advantage in mixed competition; each arm here applied one strategy to everyone.
+
+### Limitations
+
+- **One evolved population.** Seeds vary food and random streams, not evolutionary history. The very small spread between seeds is not evidence of generality.
+- **No death or reproduction**, so density is fixed. Depleted creatures keep competing and moving, which real ones would not; the straight and random arms spend much of each run depleted.
+- No predation or mate seeking, daylight only, one 240 s window.
+- Constant food removes supply limitation and depletion of local patches is immediately refilled at random places.
+- Random steering is one definition among many.
+- Ablation sizes show how much outputs depend on inputs, not whether the change is helpful.
+
+### Recommendations (for review; nothing implemented)
+
+1. Do not replace or simplify neural steering; it carries a large advantage.
+2. Do not "fix" memory directions in existing saves. It would reduce this population's intake and change behaviour of saved worlds.
+3. If corrected memory is wanted as a design change, make it opt-in for new worlds and compare populations evolved from founders under each representation.
+4. Next experiments: repeat on `14-36-24` and `17-10-45`; zero memory strength, forward/left and averages separately to see what is used; a mixed-competition test of memory on and off.
+
