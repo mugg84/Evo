@@ -157,7 +157,7 @@ class Inspector:
         yield 'Thrust', f'{thrust:.1%}' 
         if world.rest:
             yield 'Sleep signal', f'{attack[-1]:+.3f}'
-            groups.append(('Sleep pressure',world.rest_input))
+            groups.append(('Fatigue',world.rest_input))
         if world.web:
             yield 'Attack signal', f'{attack[0]:+.3f}'
         # Hold current sensory inputs constant and remove hidden feedback only.
@@ -208,10 +208,19 @@ class Inspector:
                     yield 'Health', f'{h.health:.1%}'
                 yield 'State', 'Sleeping' if o.sleeping else 'Awake'
                 if world.rest:
-                    yield 'Sleep pressure', f'{min(1.,o.fatigue):.1%}'
-                    yield 'Sleep debt', f'{max(0.,o.fatigue-1)*world.sleep_rules["sleep_pct"]*.24:.2f} h'
+                    cfg = world.sleep_rules
+                    span = cfg['exhaustion_full']-cfg['exhaustion_onset']
+                    tired = min(1.,max(0.,(o.fatigue-cfg['exhaustion_onset'])/span))**cfg['exhaustion_exponent']
+                    yield 'Fatigue', f'{o.fatigue:.2f} / {cfg["fatigue_limit"]:g}'
+                    yield 'Exhaustion', f'{tired:.0%}'
+                    if tired:
+                        yield 'Speed lost', f'{tired*cfg["exhaustion_speed_pct"]:.1f}%'
+                    if o.sleeping:
+                        yield 'Asleep for', f'{(world.history.tick-o.sleep_tick+1)/world.ticks_per_second:.1f} s'
                     if o.wake_until > world.history.tick:
-                        yield 'Alert after hit', f'{(o.wake_until-world.history.tick)/world.ticks_per_second:.1f} s'
+                        yield 'Sleep blocked', f'{(o.wake_until-world.history.tick)/world.ticks_per_second:.1f} s'
+                    if o.oxygen_lock:
+                        yield 'Sleep blocked', 'Low oxygen'
             elif life.hypoxia:
                 yield 'Cause of death', 'Oxygen loss'
             if h and h.killer:

@@ -61,7 +61,7 @@ def snapshot(world, config, speed, *, binary=False):
         "recurrence": ([(o.uid, o.brain.feedback.tolist(), o.brain.state.tolist())
                         for o in world.organisms] if world.recurrent_rng is not None else None),
         "survey": world.survey.snapshot() if world.survey else getattr(world,'survey_state',None),
-        "version": 35, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
+        "version": 36, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
         "predation": world.web.snapshot() if getattr(world,"web",None) else None, "lineage": world.lineage.snapshot(world.organisms), "config": config, "speed": speed,
         "rng": {name: rng.bit_generator.state for name, rng in generators(world).items()},
         "recognition": world.recognition.snapshot(world),
@@ -183,8 +183,8 @@ def load(path, create_world):
         try:
             with zipfile.ZipFile(path) as file:
                 data = json.loads(file.read("state.json"))
-                if data["version"] != 35:
-                    raise ValueError("Start a new world. Saves from before the redesign have different brain inputs.")
+                if data["version"] != 36:
+                    raise ValueError("Start a new world. Saves from before the redesign have different brain inputs and sleep state.")
                 return _restore(data, create_world, file)
         except (zipfile.BadZipFile, RuntimeError) as exc:
             raise ValueError("Damaged save archive") from exc
@@ -251,7 +251,7 @@ def _restore(data, create_world, file):
     world.structure.next_id = next_id
     upgrade_rng = (np.random.default_rng([config['world']['random_seed'],1550])
                    if data["version"] < 21 else None)
-    if data["version"] == 35:
+    if data["version"] == 36:
         world.organisms = []
         outputs = 3 + int(bool(world.web)) + int(bool(world.rest))
         with file.open("brains.f64") as stream:

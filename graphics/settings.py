@@ -8,6 +8,7 @@ from simulation.structure import validate as validate_structure
 from simulation.diet import validate_diet
 from simulation.food import validate_food
 from simulation.genetics import validate as validate_genetics
+from simulation.rest import sleep_rules
 
 from graphics.visuals import THEME
 
@@ -215,22 +216,57 @@ PAGES = [
     ]),
     ("Sleep", [
         [
-            ("Sleep & shelter", [
+            ("Sleep", [
                 ("brain","sleep","Sleep",int,1),
-                ("brain","shelter","Shelter",int,1),
-                ("brain","sleep_pct","Daily sleep target (%)",float,95),
+                ("brain","sleep_entry","Fall asleep above (0–1)",float,1),
+                ("brain","sleep_wake","Wake below (0–1)",float,1),
+                ("brain","sleep_fatigue_bias","Fatigue lowers entry by",float,1),
+                ("brain","min_sleep_seconds","Minimum sleep (s)",float,600),
                 ("brain","sleep_basal_pct","Sleeping basal rate (%)",float,100),
             ]),
-            ("Injury", [
-                ("brain","sleeping_damage_pct","Damage while asleep (%)",float,500),
-                ("brain","wake_seconds","Stay awake after hit (s)",float,60),
+            ("Shelter", [
+                ("brain","shelter","Shelter",int,1),
+                ("brain","shelter_recovery_pct","Faster recovery (+%)",float,500),
+                ("brain","shelter_energy_pct","Lower sleeping cost (%)",float,100),
+                ("brain","sleep_concealment_pct","Extra concealment (%)",float,100),
             ]),
         ],
         [
-            ("Deprivation", [
-                ("brain","pressure_cost_pct","Full pressure cost (+%)",float,500),
-                ("brain","debt_cost_pct","Max extra debt cost (+%)",float,500),
-                ("brain","debt_slow_pct","Max speed and turn loss (%)",float,95),
+            ("Waking", [
+                ("brain","wake_damage","Wake on damage",int,1),
+                ("brain","wake_contact","Wake on new contact",int,1),
+                ("brain","wake_vibration","Wake vibration (1 = off)",float,1),
+                ("brain","sleep_vibration_pct","Sleeping vibration sense (%)",float,100),
+                ("brain","wake_oxygen_pct","Wake below oxygen (%)",float,100),
+                ("brain","resume_oxygen_pct","Sleep again above oxygen (%)",float,100),
+                ("brain","resleep_seconds","Resleep cooldown (s)",float,600),
+                ("brain","sleeping_damage_pct","Damage while asleep (%)",float,500),
+            ]),
+        ],
+    ]),
+    ("Fatigue", [
+        [
+            ("Fatigue", [
+                ("brain","fatigue_seconds","Seconds to full fatigue",float,100000),
+                ("brain","recovery_seconds","Seconds to recover",float,100000),
+                ("brain","rest_fatigue_rate","Standing still rate (×)",float,10),
+                ("brain","normal_effort","Normal effort (1×)",float,0.99),
+                ("brain","max_fatigue_rate","Maximum effort rate (×)",float,10),
+                ("brain","turn_exertion","Turning effort share",float,1),
+                ("brain","strike_fatigue_seconds","Fatigue per strike (s)",float,100),
+                ("brain","fatigue_limit","Fatigue limit",float,10),
+            ]),
+        ],
+        [
+            ("Exhaustion", [
+                ("brain","exhaustion_onset","Starts at fatigue",float,10),
+                ("brain","exhaustion_full","Full at fatigue",float,10),
+                ("brain","exhaustion_exponent","Curve exponent",float,10),
+                ("brain","exhaustion_speed_pct","Max speed loss (%)",float,95),
+                ("brain","exhaustion_turn_pct","Max turning loss (%)",float,95),
+                ("brain","exhaustion_basal_pct","Max extra basal cost (+%)",float,500),
+                ("brain","exhaustion_oxygen_pct","Max extra oxygen demand (+%)",float,500),
+                ("brain","exhaustion_move_pct","Max extra movement cost (+%)",float,500),
             ]),
         ],
     ]),
@@ -527,6 +563,7 @@ class Settings:
         validate_structure(result["brain"])
         validate_food(food)
         validate_diet(result["diet"])
+        sleep_rules(result["brain"])
         validate_genetics(result["genetics"])
         if not 0 < org["initial_energy"] <= org["max_energy"]:
             raise ValueError("Initial energy must be positive and within maximum energy.")
@@ -616,7 +653,8 @@ class Settings:
             "Perception":"Awake creatures eat recognised food on contact. Recall requires sensory memory. Zero uses current sight or smell only.",
             "Mating":"Minimum age applies to founders and offspring. Set it to 0 for immediate maturity. Parent cooldown is separate.",
             "Climate":"Sleep and seasons require the day and night cycle.",
-            "Sleep":"25% means 6 hours at normal recovery. Sleep timing is voluntary. Shelter requires terrain.",
+            "Sleep":"Sleep levels use the 0–1 output. Wake must be at most fall-asleep minus fatigue effect. Shelter needs terrain.",
+            "Fatigue":"Rates use simulated seconds. Effort is thrust plus a share of turning. Exhaustion maxima apply from 'Full at'.",
             "Trade-offs":"Agility upkeep scales with agility squared. A lower agility exponent reduces turning gains.",
             "Food":"Initial food can exceed the regeneration limit. Meat energy is per carcass unit before digestion.",
             "Predation":"Predation enables interactions between creatures.",

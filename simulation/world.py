@@ -17,7 +17,7 @@ from simulation.genetics import Genetics
 from simulation.brain import Brain
 from simulation.structure import Structure, BrainGroups
 from simulation.memory import Memory
-from simulation.rest import Shelter, Rest, sleep_rules
+from simulation.rest import Shelter, Rest, sleep_rules, DEATH
 from simulation.daylight import Daylight
 from simulation.predation import FoodWeb, Hunter, rules, ArmourRules, MouthRules
 from simulation.diet import Diet, KINDS, INDEX
@@ -710,11 +710,18 @@ class World:
         if self.extra:
             self._redesign_inputs(signals, population, x, y, reach, c, s, frame)
         if self.rest:
-            signals[:,self.rest_input] = [min(1.,o.fatigue) for o in population]
+            # Fatigue as a share of its whole range, 0 to fatigue_limit.
+            limit = self.sleep_rules['fatigue_limit']
+            signals[:,self.rest_input] = [min(1.,o.fatigue/limit) for o in population]
         if self.memory:
             self.memory.write_inputs(self,signals,selected)
         if self.interactions:
             neighbours.observe(self, signals, x, y, reach, c, s, selected, frame)
+            if self.rest and self.perception.vibration:
+                # Sleepers feel movement more weakly.
+                rows = np.flatnonzero([o.sleeping for o in population])
+                start = self.sense_start+2
+                signals[rows, start:start+3] *= self.sleep_rules['sleep_vibration_pct']/100.
         if self.perception.pain:
             signals[:,self.sense_start] = [o.pain for o in population]
         limits = wet = None
@@ -873,7 +880,7 @@ class World:
         maintenance=1.
         thermal=0.
         if self.rest:
-            maintenance = self.rest.decide(self,actions,signals,dt)
+            maintenance = self.rest.decide(self,actions,signals,frame)
         awake = ~np.asarray([o.sleeping for o in pop]) if self.rest else np.ones(len(pop),bool)
         if masked is not None:
             self.survey.diag.memory_probe(difference[awake])
@@ -882,6 +889,8 @@ class World:
             self.memory.remember(self,signals,awake)
         turn, thrust = actions[:2]
         self.mating.steer(self,turn,thrust,frame.energy,dt)
+        if self.rest:
+            self.rest.exert(self,turn,thrust,dt)
         base = traits.basal
         if self.respiration:
             extraction = np.where(frame.water, traits.uptake, 1.-traits.uptake)
@@ -895,7 +904,8 @@ class World:
             basal += thermal
 
         if self.rest:
-            basal *= maintenance
+            core = basal
+            basal = basal*maintenance
         # Neural maintenance continues during rest and contributes to oxygen demand.
         basal += traits.neural
         if self.perception.smell:
@@ -929,12 +939,13 @@ class World:
             angular /= shape
         if self.rest:
             speed = speed * self.rest.motor
-            angular *= self.rest.motor
+            angular *= self.rest.turning
 
         # Preserve the original order of energy deductions and zero-speed rule.
         energy = frame.energy - traits.digestion*dt
         fraction = np.divide(effort, traits.speed, out=np.zeros_like(effort), where=traits.speed != 0)
-        energy -= (basal + fraction*movement)*dt
+        paid = movement*self.rest.move if self.rest else movement
+        energy -= (basal + fraction*paid)*dt
         if self.survey and self.perception.vision:
             diag = self.survey.diag
             cells = signals[:, self.vision_start:self.vision_start+senses.WIDTH].reshape(len(pop),7,7)
@@ -944,11 +955,13 @@ class World:
                 awake & cells[:,:,4].any(axis=1)))
         if self.survey:
             diag=self.survey.diag
-            diag.costs(self,traits,thermal,maintenance,basal,fraction*movement,dt)
+            diag.costs(self,traits,thermal,maintenance,basal,fraction*paid,dt)
             diag.total['unpaid_cost']+=float(np.maximum(-energy,0.).sum())
         energy[energy < 1e-10] = 0.
         if self.respiration:
             rate = basal + traits.digestion + np.where(traits.speed != 0, thrust*movement, 0.)
+            if self.rest:
+                rate = rate + core*self.rest.air
             previous = signals[:, self.oxygen_input]
             oxygen = np.clip(previous + oxygen_delta(extraction, rate, dt), 0., 1.)
             # Realised change per simulated second, read by the next tick's senses.
@@ -983,6 +996,8 @@ class World:
             organism.oxygen_trend = change
             if organism.energy <= 0 or organism.oxygen <= 0:
                 death = True
+                if organism.sleeping:
+                    self.rest.end(self,organism,DEATH,self.history.tick+1)
                 if organism.oxygen <= 0 and (organism.energy > 0 or self.web):
                     self.lineage.records[organism.uid].hypoxia = True
                 if self.web:

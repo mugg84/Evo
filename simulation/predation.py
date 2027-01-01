@@ -309,6 +309,8 @@ class FoodWeb:
             h.ready = tick + max(1,round(w.strike_delay*w.ticks_per_second))
             h.strikes += 1
             self.strikes += 1
+            if w.rest:
+                w.rest.strike(w,attacker)
             evasion = 0. if victim.sleeping else w.evasion*v.agility
             if self.rng.random() > g.agility/(g.agility+evasion):
                 continue
@@ -322,8 +324,7 @@ class FoodWeb:
             if w.perception.pain:
                 pop[b].pain = min(1.,pop[b].pain+loss)
             if loss>0 and w.rest:
-                pop[b].sleeping = False
-                pop[b].wake_until = tick+round(w.sleep_rules['wake_seconds']*w.ticks_per_second)
+                w.rest.hurt(w,pop[b])
             h.health -= loss
             if h.health <= 0:
                 a = max(hits)[1]

@@ -33,8 +33,11 @@ class Organism:
     pain: float = 0.
     touched: bool = False
     vibration: tuple = (0.,0.,0.)
-    fatigue: float = 0.  # 1 = normal waking allowance used
-    wake_until: int = 0
+    fatigue: float = 0.  # 1 = fatigue_seconds of normal activity
+    wake_until: int = 0  # First tick on which sleep may start again.
+    sleep_tick: int = 0  # Start of the current or last sleep bout.
+    oxygen_lock: bool = False
+    contacts: tuple = (0,)*8  # Identities touched on the last tick (rest.CONTACTS).
     days: int = 0
     day_rest: int = 0
     nights: int = 0

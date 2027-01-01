@@ -1,8 +1,100 @@
 ﻿# Handover Log
 
 ## Current Focus
-- Redesign Session 1 (branch `redesign-v2`, 2026-12-31): 10 new brain inputs implemented (106 -> 116). See the section below. Session 2 not started
+- Redesign Session 1 (branch `redesign-v2`, 2026-12-31): 10 new brain inputs implemented (106 -> 116). See the section below. Session 2 approved and committed (revised defaults). Session 3 not started
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Redesign Session 2: sleep, fatigue, shelter (approved with the revised defaults)
+
+### Outstanding considerations for future evolutionary experiments
+Accepted at approval; no further tuning. Long-term stability is unproven.
+- **Fatigue saturation:** in most seeds the 90th percentile of fatigue reaches or nears the cap of 2 after 500 s, so roughly a tenth of creatures can be at maximum. Check in longer runs whether brains evolve to sleep it off
+- **Seed 2 population:** ends at 14 of the original 300 after 3000 s (the previous code went extinct)
+- **Viability criterion only partly met:** seed 2 is below 30 alive, and seeds 42 and 7 end about a third below the previous code
+- **Performance overhead:** +5% to +12% per tick with sleep on, above the 2-4% estimate. No further CPU optimisation before the GPU migration
+
+### Defaults (revised after the first viability test)
+| Setting (UI tab) | Default | Stronger experimental value (first proposal) |
+|---|---|---|
+| Fall asleep above (Sleep) `sleep_entry` | 0.65 | 0.60 |
+| Wake below (Sleep) `sleep_wake` | 0.55 | 0.45 |
+| Seconds to full fatigue (Fatigue) `fatigue_seconds` | 300 | 100 |
+| Max speed loss (Fatigue) `exhaustion_speed_pct` | 15% | 30% |
+| Max turning loss `exhaustion_turn_pct` | 15% | 30% |
+| Max extra basal expenditure `exhaustion_basal_pct` | +15% | +40% |
+| Max extra oxygen demand `exhaustion_oxygen_pct` | +15% | +40% |
+| Max extra movement cost `exhaustion_move_pct` | +0% | +0% |
+
+- To run the stronger experiment, type the right-hand values into Settings (new world) or edit them live; `session2_tests.py` tests mechanics with them
+- "Extra basal" multiplies awake maintenance (basal, turning, thermal). It does not touch brain or sense upkeep
+- Unchanged: recovery 35 s, rates 0.25x / 1x / 2x, strike 0.6 s, cap 2, exhaustion from 0.5 to 1.5, minimum bout 5 s, cooldown 2 s, oxygen 25 / 35%, vibration 0.30 at 50% sensitivity, shelter 50% / 20% / 0%
+- At the defaults: exhaustion starts after 150 s of normal activity, is full after 450 s, cap after 600 s (half those times at full effort). One strike adds 0.002
+- Why revised: the first values killed fresh populations (0, 1, 0, 0, 0 alive at 1500 s, seeds 42, 7, 1, 2, 3; sleep off gave 143-204). Founders either slept about half the time and starved, or were exhausted before mating age (200 s). Speed and turning loss did most of the exhaustion damage
+
+### Rules (code: `simulation/rest.py`)
+- Sleep output is `(raw+1)/2`. Fall asleep above `sleep_entry - 0.08 x min(1, fatigue)`; wake below `sleep_wake` after at least 5 s
+- Emergency wake (ignores the minimum): positive damage, oxygen below 25%, **new** contact, felt vibration above 0.30. Then 2 s cooldown. Any active condition blocks entry
+- Low oxygen also locks sleep until oxygen exceeds 35%
+- Contact: each creature stores the identities touched last tick (8 slots, lowest ids kept). A continuing touch never wakes again; separating and touching again is a new event
+- Sleepers feel vibration at 50% (brain input too); awake creatures are judged by what they would feel asleep
+- Effort `clip(thrust + 0.25|turn|, 0, 1)` after mate steering; sleep recovery x metabolism^0.5, up to 1.5x faster in cover
+- Exhaustion `x = clip((f-0.5)/1.0, 0, 1)^2`, each penalty is its maximum times `x`
+- Shelter while asleep: maintenance x(1 - 0.2 cover); extra concealment off
+- **Changed input semantics:** input 26 is now `fatigue / fatigue_limit` (0-2 mapped to 0-1), previously `min(1, fatigue)`. 116 inputs unchanged
+- Removed settings: `sleep_pct`, `debt_cost_pct`, `pressure_cost_pct`, `debt_slow_pct`, `wake_seconds`
+- Organism state added: `sleep_tick`, `oxygen_lock`, `contacts`. Save version 36; older saves rejected
+
+### Viability: five seeds, 3000 s fresh worlds (`session2_viability.py`)
+"Previous" is commit 5bcefd6 with its own defaults.
+
+| Seed | Alive previous / new | Births previous / new | Births in last 500 s |
+|---|---|---|---|
+| 42 | 152 / 109 | 1164 / 1561 | 313 / 188 |
+| 7 | 98 / 65 | 1195 / 857 | 191 / 115 |
+| 1 | 0 / 58 | 243 / 816 | 0 / 103 |
+| 2 | 0 / 14 | 219 / 365 | 0 / 23 |
+| 3 | 26 / 99 | 438 / 861 | 46 / 171 |
+
+| All seeds | Previous | New |
+|---|---|---|
+| Births | 3259 | 4460 |
+| Deaths: starved / suffocated / killed | 73.5 / 1.7 / 24.8% | 71.3 / 1.3 / 27.4% |
+| Mean age at death; died before 200 s | 294 s; 38.5% | 307 s; 38.4% |
+| Asleep day / night | 22.4 / 17.2% | 18.4 / 10.5% |
+| Median bout; bouts under 0.5 s | 0.03 s; 75-83% | 5.00 s; 9-12% |
+
+- New wake reasons: contact 45%, voluntary 29%, vibration 21%, damage 3%, death 2%, oxygen 0%
+- Fatigue units differ between versions. Previous, per 500 s block: median 0.13-0.70, share above 1 0-37%. New: median 0.25-0.68, 90th percentile reaching the cap of 2, share above 1 about 25-35% after 500 s
+- Judgement: viable (no extinctions against two before). Bar set beforehand (every seed 30+ alive and breeding; none clearly below previous) was only partly met: seed 2 ends at 14, seeds 42 and 7 end about a third lower. No further tuning
+
+### Shelter use (`session2_world.py`, seeds 42 / 7, 1200 s)
+Map in cover 24.6%. Asleep in cover 29.0 / 27.6%; awake 25.1 / 24.3%. Small difference; not evidence of evolved shelter seeking.
+
+### Tests
+- `session2_tests.py`: 115 checks pass (hysteresis, minimum, damage, oxygen, vibration, contact, accumulation and recovery at 10/30/60/120 Hz, exhaustion, oxygen independence, shelter, fatigue input, settings, shipped defaults)
+- `session2_compare.py regress`: with sleep off, identical to 5bcefd6 (9000 / 3000 / 1800 ticks; births, predation, carrion)
+- `session2_world.py`: save/reload identical and continues identically for 30 s; previous save format rejected; births occur
+- `session1_tests.py` passes. Settings pages, inspector and Activity page were rendered and checked (before the default values changed)
+
+### Performance (median of 5 passes, against 5bcefd6, no rendering)
+| Scenario | Before / after ms/tick | Change |
+|---|---|---|
+| Fresh defaults | 2.985 / 3.135 | +5.0% |
+| All adult, scent active, no births | 4.989 / 5.591 | +12.1% |
+| Natural after 240 s (431 / 445 creatures) | 3.351 / 3.716 | +10.9% (+7.4% per creature) |
+| Sleep off | 2.762 / 2.809 | +1.7% |
+
+- The proposal estimated 2-4%. Part of the excess is behaviour: fewer creatures sleep, so more do feeding, mating and steering work (all-adult profile: 256 awake against 222)
+- The contact check was optimised (was +7.8 / +16.5 / +15.4%); results identical before and after with sleep on
+
+### Remaining limitations
+- Seed 2 stays small (14 alive); fresh populations are fragile in some seeds, as before
+- Many creatures reach the fatigue cap; whether brains evolve to sleep it off is untested
+- Contact causes the most wake-ups; more than 8 simultaneous contacts are ignored
+- Oxygen emergency never triggered in the viability runs (covered by controlled tests only)
+- Contacts and vibration are sampled once per tick, so wake frequency can differ slightly between tick rates
+- A1-A6 sleep scripts use removed settings and do not run on this branch
+- `session2_probe.py` measured the pre-implementation rules (the basis of the proposal); on the current code sleepers' vibration readings are already reduced
 
 ## Redesign Session 1: neural inputs
 

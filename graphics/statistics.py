@@ -291,6 +291,12 @@ class Statistics:
         share=f'{latest[1]/latest[2]:.1%}' if latest[2] else '—'
         self.text('latest',share,x+198,y+h-23,LILAC,12,bold=True)
         self.text('legend','Gold shading shows daylight    /    Elapsed min:sec',x+284,y+h-23,GOLD,10)
+        ended=sum(rest.reasons)
+        if ended:
+            from simulation.rest import REASONS
+            causes='    '.join(f'{name} {n/ended:.0%}' for name,n in zip(REASONS,rest.reasons) if n)
+            self.text('bouts',f'Sleep bouts {ended}    Mean {rest.bout_seconds/ended:.1f} s    Ended by: {causes}',
+                      x+16,y+h-46,MUTED,9)
         def X(t):
             return left+width*(t-a)/max(1,b-a)
         if b>a:
