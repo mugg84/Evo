@@ -38,6 +38,17 @@ reproduction_energy_threshold = 160.0
 offspring_energy_fraction = 0.50 # Share of the parent's current energy
 mutation_probability_per_weight = 0.05
 mutation_strength = 0.10 # Standard deviation of a weight change
+instinct_pct = 50.0
+scent_lifetime_s = 2.0
+scent_compatibility = 1
+instinct_energy_low_pct = 25.0
+instinct_energy_full_pct = 45.0
+instinct_oxygen_low_pct = 25.0
+instinct_oxygen_full_pct = 50.0
+instinct_fatigue_start = 1.5
+instinct_fatigue_stop = 2.0
+instinct_injury_stop = 0.5
+injury_half_life_s = 5.0
 
 [display]
 max_fps = 60

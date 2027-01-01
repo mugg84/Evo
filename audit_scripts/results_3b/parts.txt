@@ -1,0 +1,12 @@
+
+== fresh defaults (no adults yet)
+  previous  ms/tick: steer 0.0145 (1.00/tick), sample 0.0003 (0.12/tick), sense_mates 0.0006 (0.12/tick); population 300
+  new       ms/tick: steer 0.0152 (1.00/tick), sense_mates 0.0007 (0.12/tick); population 300
+
+== all adult, scent active, births blocked
+  previous  ms/tick: steer 1.1215 (1.00/tick), sample 0.6329 (0.12/tick), sense_mates 0.1701 (0.12/tick); population 300
+  new       ms/tick: override_factors 0.1934 (220.14/tick), steer 0.8730 (1.00/tick), incompatible 0.0543 (0.12/tick), sense_mates 0.2554 (0.12/tick); population 300
+
+== natural run after 240 s (births)
+  previous  ms/tick: sample 0.0664 (0.12/tick), sense_mates 0.0829 (0.12/tick), steer 0.2050 (1.00/tick); population 445
+  new       ms/tick: incompatible 0.0140 (0.12/tick), sense_mates 0.0755 (0.12/tick), override_factors 0.0127 (10.75/tick), steer 0.1540 (1.00/tick); population 424

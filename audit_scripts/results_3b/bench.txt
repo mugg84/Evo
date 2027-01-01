@@ -1,0 +1,15 @@
+
+== fresh defaults (no adults yet)
+  previous           3.053 ms/tick ( +0.0%);  10.18 us/creature-tick ( +0.0%); mean population 300, emitters 0, with scent 0, pulses 0, births 0; range 3.041-3.100
+  new                3.067 ms/tick ( +0.4%);  10.22 us/creature-tick ( +0.4%); mean population 300, emitters 0, with scent 0, pulses 0, births 0; range 3.055-3.190
+  new, instinct 0    3.061 ms/tick ( +0.3%);  10.20 us/creature-tick ( +0.3%); mean population 300, emitters 0, with scent 0, pulses 0, births 0; range 3.055-3.112
+
+== all adult, scent active, births blocked
+  previous           4.459 ms/tick ( +0.0%);  14.86 us/creature-tick ( +0.0%); mean population 300, emitters 257, with scent 257, pulses 11171, births 0; range 4.455-4.523
+  new                3.938 ms/tick (-11.7%);  13.13 us/creature-tick (-11.7%); mean population 300, emitters 224, with scent 256, pulses 1739, births 0; range 3.911-3.973
+  new, instinct 0    3.445 ms/tick (-22.7%);  11.48 us/creature-tick (-22.7%); mean population 300, emitters 223, with scent 257, pulses 1685, births 0; range 3.407-3.525
+
+== natural run after 240 s (births)
+  previous           3.593 ms/tick ( +0.0%);   8.08 us/creature-tick ( +0.0%); mean population 445, emitters 11, with scent 334, pulses 414, births 206; range 3.578-3.625
+  new                3.466 ms/tick ( -3.5%);   8.17 us/creature-tick ( +1.1%); mean population 424, emitters 12, with scent 318, pulses 63, births 186; range 3.452-3.522
+  new, instinct 0    3.366 ms/tick ( -6.3%);   8.64 us/creature-tick ( +7.0%); mean population 390, emitters 45, with scent 350, pulses 297, births 145; range 3.361-3.391

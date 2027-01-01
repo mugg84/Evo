@@ -1,8 +1,148 @@
 ﻿# Handover Log
 
 ## Current Focus
-- Redesign Session 1 (branch `redesign-v2`, 2026-12-31): 10 new brain inputs implemented (106 -> 116). See the section below. Session 2 approved and committed (revised defaults). Session 3A audit approved and committed (2027-01-01, first section below). Next: Session 3B in a fresh context. 3C not started
+- Redesign Session 3B (mating) implemented and validated on `redesign-v2` (2027-01-01). **Approved and committed; not pushed.** Sessions 1, 2 and 3A are committed
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Redesign Session 3B: mating (implemented and approved 2027-01-01)
+
+### What changed
+- One scent search (`Mating.sense_mates`) serves brain inputs 106-108 and automatic steering. The separate steering search (`sample`, `_tie_sample`, `bearing`) is removed
+- Only eligible AND willing creatures emit, pay `scent_rate x scent_cost` (0.08 energy/s) and are steered; only their trails are perceived
+- Pulses older than `scent_lifetime_s` are dropped (replaces 6 x half-life = 12 s). Both parents' pulses are purged at birth
+- Automatic steering rechecks its source every tick. Genetic compatibility filter on perception and steering. 5 s injury memory. Four survival overrides on steering only
+- Brain stays 116 inputs. No change to feeding, predation rules, combat values, armour, sleep, fatigue, respiration or movement (`predation.py` gains one line that records damage)
+
+### Formulas (code: `simulation/mating.py`)
+Eligible: awake, age >= 200 s, cooldown over, energy >= 120 x size^2 and > 0, oxygen > 0. Willing: willingness >= 40%.
+
+    k = s x E x O x F x I                     s = instinct_pct / 100
+    E = clip((energy/capacity - e_low) / (e_full - e_low), 0, 1)
+    O = clip((oxygen - o_low) / (o_full - o_low), 0, 1)
+    F = clip((f_stop - fatigue) / (f_stop - f_start), 0, 1)
+    I = clip(1 - hurt / i_stop, 0, 1)
+    hurt <- hurt x 2^(-dt / h); then + health lost this tick (after the decay, as pain does)
+    turn'   = (1-k) turn   + k clip(3 x bearing error, -1, 1)
+    thrust' = (1-k) thrust + k max(0, cos(bearing error))
+
+Compatible when `sum((v_a - v_b)^2) <= (max_genetic_gap_pct/100)^2 x K` (+1e-12), v = `inherited_traits` (K = 21), float64. A limit of 100% blocks nothing. `pairs()` keeps its own `genetic_gap` check, filter on or off.
+
+### Settings (`evolution`; Settings > Mating; all live-editable)
+| Key | Default | Meaning |
+|---|---|---|
+| `instinct_pct` | 50 (was 90) | s, 0-100 |
+| `instinct_energy_low_pct` / `_full_pct` | 25 / 45 | share of capacity |
+| `instinct_oxygen_low_pct` / `_full_pct` | 25 / 50 | share of reserve |
+| `instinct_fatigue_start` / `_stop` | 1.5 / 2.0 | fatigue units (0-2) |
+| `instinct_injury_stop` | 0.5 | recent damage that removes steering |
+| `injury_half_life_s` | 5 | the "five-second memory" is a half-life |
+| `scent_lifetime_s` | 2 | above 0, at most 60 |
+| `scent_compatibility` | 1 | 1 = hide incompatible scent |
+
+### State, save format, UI
+- `Organism.hurt` (float); `Organism.mate_scent` is now 4 numbers (strength, unit x, unit y, source id); `Physiology.trait_matrix` (N x 21, built at birth)
+- Save version 37. Version 36 and older are rejected
+- Inspector (Family): scent source, applied steering weight or why it is off, the four factors, recent damage. Diagnostics tab: auto-steered count and mean weight. CSV gains `eligible_ticks`, `emitter_ticks`, `steered_ticks`, `instinct_weight_sum`
+
+### Tests
+- `session3b_tests.py`: 123 checks pass (blend at 0/50/100%, each override and combined, injury memory at 10-120 Hz, emission conditions, invalidation between searches and on real death and birth ticks, lifetime, compatibility matrix against `genetic_gap`, search against an exhaustive reference with the filter on and off, reproduction rules unchanged, tick rates, save/reload, version 36 rejected, live edits, defaults)
+- `session3b_compare.py regress`: with `scent_rate` 0 and `instinct_pct` 0, identical to d6efe03 (9000 / 3000 / 1800 ticks; births, strikes, kills)
+- `session1_tests.py`, `session2_tests.py`, `session1_world.py` (inheritance, mutation 5.0%, save/reload), `session2_world.py` pass unchanged
+- Settings page (1600 and 1200 px), inspector and Diagnostics tab rendered; inspector values match state
+
+### Viability: five seeds, 3000 s fresh worlds (`session3b_viability.py`, results in `audit_scripts/results_3b/`)
+"Previous" is d6efe03 with its defaults (reproduces the Session 2 table exactly).
+
+| Seed | Alive previous / new | Mean alive | Births | new at 0% / 100% alive |
+|---|---|---|---|---|
+| 42 | 109 / 67 | 186 / 191 | 1561 / 1439 | 102 / 98 |
+| 7 | 65 / 181 | 118 / 200 | 857 / 1497 | 131 / 81 |
+| 1 | 58 / 113 | 116 / 110 | 816 / 680 | 5 / 136 |
+| 2 | 14 / 229 | 69 / 186 | 365 / 1230 | 24 / 211 |
+| 3 | 99 / 92 | 115 / 161 | 861 / 1193 | 219 / 116 |
+| All | 345 / 682 | 121 / 170 | 4460 / 6039 | 481 / 642 |
+
+No extinctions in any arm. The pass rule (mean alive >= 80% of reference) is met overall. Five seeds with large spread: do not read the gain as a precise effect. Which mechanism causes it was not isolated.
+
+**Seed 42 is worse, not just noisy at the end.** It was the one seed below 70% at 3000 s, and its extension to 4000 s (completed; `seed42_4000_*.json`) shows a sustained decline:
+
+| Seed 42 | Previous | New |
+|---|---|---|
+| Alive at 3000 / 3500 / 4000 s | 109 / 116 / 141 | 67 / 21 / 42 |
+| Births, 3000-3500 / 3500-4000 s | 231 / 274 | 63 / 47 |
+| Mean alive over 4000 s | 173 | 153 (88%) |
+
+The cause was not investigated (by instruction). One seed only; the other four were not extended. No further population runs or tuning were done.
+
+| Mean of seeds | Previous | New (50%) | 3A prototype, gentler 50% vs current |
+|---|---|---|---|
+| Births per eligible creature-minute | 4.07 | 1.68 (-59%) | not measured |
+| Share of creature time eligible | 3.5% | 8.4% | |
+| Wait per parent, derived (2 / rate) | about 29 s | about 72 s | |
+| Following share of eligible time | 89% | 65% | |
+| Followed trail invalid | 61.5% | 0% | 55-57% before |
+| Ticks skipped because the source just stopped qualifying | - | 3.2% | |
+| Pursuits (gap <= 1 s) ending without a birth | 31% of 2483 | 62% of 6157 | |
+| Applied weight while following | 0.90 | 0.29 | 0.32 |
+| Damage to eligible per eligible minute | 0.38 | 0.19 (-50%) | -46% |
+| Births total | 4460 | 6039 (+35%) | -12% (600 s, adult snapshots) |
+| Killed / starved / suffocated share of deaths | 24 / 75 / 1.3% | 25 / 73 / 1.5% | |
+| Killed while eligible, per run | 34 | 42 | |
+| Mean age at death | 307 s | 338 s | |
+| Median energy (share of capacity) | 0.35 | 0.36 | |
+| Fatigue median / p90 | 0.39 / 1.56 | 0.45 / 1.83 | |
+
+- Override scales while following (mean): energy 0.97, oxygen 0.99, **fatigue 0.63**, injury 0.96. Steering is zero on 30% of following ticks. Fatigue does most of the reduction, as in 3A. At `instinct_pct` 100 the applied weight is 0.58
+- "Any injury reduction" is frequent (73%) but tiny on average: the memory has a long exponential tail
+- Pairing per eligible minute is much slower than before; total births are higher because more creatures survive. The 3A prototype (600 s from evolved snapshots) is not the same experiment as these fresh worlds, so its births figure is not directly comparable. The old and new pursuit counts also differ in how often trails drop out
+- At 0% (brains only, fresh founders) seed 1 nearly dies out (5 alive): the instinct still matters. Nothing here shows neural mate seeking evolving
+
+### Performance (median of 5 alternating passes of 1800 ticks against d6efe03, no rendering)
+| Scenario | Previous ms/tick | New (50%) | New, instinct 0 | Population previous / new / instinct 0 |
+|---|---|---|---|---|
+| Fresh defaults (no adults) | 3.053 | 3.067 (+0.4%) | 3.061 (+0.3%) | 300 / 300 / 300 |
+| All adult, scent active, births blocked | 4.459 | 3.938 (-11.7%) | 3.445 (-22.7%) | 300 / 300 / 300 |
+| Natural with births, after 240 s | 3.593 | 3.466 (-3.5%; +1.1% per creature) | 3.366 (-6.3%; +7.0% per creature) | 445 / 424 / 390 |
+
+- No significant regression. The all-adult gain comes from one search instead of two and far fewer pulses (1739 against 11171); behaviour also differs, so it is not purely code cost
+- Natural rows are not like for like: populations and behaviour diverge, and per-creature figures include fixed costs spread over fewer creatures
+
+Component costs (`parts` and `micro`; wrapper timings include their own overhead):
+
+| ms/tick | All adult, previous / new | Natural 240 s, previous / new |
+|---|---|---|
+| Whole mating steering step | 1.12 / 0.87 | 0.205 / 0.154 |
+| Old separate steering search | 0.63 / removed | 0.066 / removed |
+| Scent search (`sense_mates`, includes compatibility) | 0.17 / 0.26 | 0.083 / 0.076 |
+| Genetic compatibility check | - / 0.054 | - / 0.014 |
+| Survival override factors | - / 0.19 (220 calls) | - / 0.013 |
+
+- On their own: compatibility 0.06-0.17 ms per search (4 searches a second; at most 0.021 ms/tick at 300 x 150); overrides 0.73 us per steered creature-tick; trait row 2 us per creature at birth
+
+### Incomplete or missing measurements
+- The first benchmark attempt failed in its first scenario (a child run exited with an error and no message). The full rerun completed; the failure's cause is unknown and was not investigated
+- A longer natural-run benchmark (after 600 s) was dropped; it was not part of the agreed set
+- Wait to mate: derived from the birth rate, not measured
+- 3A prototype comparison: not like for like (see above)
+- Seed 42 decline: cause not investigated; seeds 7, 1, 2, 3 not extended
+
+### Deviations from the approved 3A proposal
+- No rule or default differs
+- UI: new "Mating instinct" group on Settings > Mating (`instinct_pct` moved there; Pheromones moved to the left column)
+- Added: four CSV/diagnostic counters, and a 1e-12 rounding allowance in the compatibility limit
+- Validation plan: wait to mate is derived from the birth rate, not measured; seed 42 was looked into only by extending it, with no mechanism-by-mechanism isolation
+
+### Remaining limitations
+- Seed 42 decline above is unexplained
+- Brain inputs refresh 4 times a second, so they can show a source that stopped qualifying for up to about 0.27 s; automatic steering rechecks every tick
+- After a source stops qualifying, no replacement trail is picked until the next search
+- The compatibility filter is dormant in normal populations (3A: 0 of 25,486 pairs blocked); covered by controlled tests only
+- No direct old/new comparison on the 3A evolved snapshots (old saves do not load); long-term evolution under the new rules is untested
+- `audit_scripts/s3a_*.py` use the removed `mating.bearing` and run only on d6efe03
+
+### Reproducing (results in `audit_scripts/results_3b/`)
+- Baseline copy: `git archive d6efe03 | tar -x -C BASELINE_DIR`
+- `session3b_viability.py compare BASELINE_DIR OUT 3000 new_0 new_100`; `session3b_compare.py regress|bench|parts BASELINE_DIR`, `micro`
 
 ## Redesign Session 3A: mating, predation and combat audit (approved 2027-01-01)
 
@@ -24,7 +164,7 @@ Audit and proposal only; no production code changed. Full evidence: AUDIT.md, "S
 - **Pursuit:** none evolved. Senses permit it (scripted hunter: 22-34x the kills), but it brings no clear extra offspring and more deaths.
 - **Rejected:** target persistence (no gain at natural density), extra neighbour inputs, attack cost or meat reward changes.
 
-### Session 3B: mating (approved, not implemented)
+### Session 3B: mating (approved proposal; implemented, see the section above)
 
 **Emission and validity**
 - Eligible (unchanged): awake, age >= 200 s, cooldown over, energy >= 120 x size^2, oxygen > 0. Keep maturity 200 s, cooldown 30 s, threshold 120.

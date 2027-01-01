@@ -388,7 +388,13 @@ class Inspector:
                 else:
                     yield 'Last check','None'
                 yield 'Gap limit',f'{world.mating.max_genetic_gap_pct:g}%'
-                yield 'Scent detected','Yes' if o.uid in world.mating.bearing else 'No'
+                strength,_,_,source = o.mate_scent
+                yield 'Scent detected',f'{strength:.0%} from #{source}' if strength and not o.sleeping else 'No'
+                weight,factors,reason = world.mating.instinct(world,o)
+                yield 'Auto steering',f'{weight:.0%}' if reason is None else f'Off: {reason}'
+                for name,value in zip(('energy','oxygen','fatigue','injury'),factors):
+                    yield f'  x {name}',f'{value:.0%}'
+                yield 'Recent damage',f'{o.hurt:.2f}'
             yield 'Tracked gen.' if book.start else 'Generation', str(life.generation)
             yield 'Ancestor (A line)', f'#{life.root}'
             yield 'Offspring', str(len(life.children))

@@ -9,7 +9,14 @@ from simulation.thermal import ThermalTraits
 DEFAULTS = dict(minimum_mating_age_s=12., mate_distance=12., cooldown_seconds=12., unique_neuron_pct=50.,
                 scent_rate=1., scent_cost=.04, scent_diffusion=1800.,
                 scent_half_life=1., scent_sensitivity=100., scent_range=200.,
-                instinct_pct=90., willingness_pct=40., max_genetic_gap_pct=25.)
+                instinct_pct=50., willingness_pct=40., max_genetic_gap_pct=25.,
+                scent_lifetime_s=2., scent_compatibility=1,
+                instinct_energy_low_pct=25., instinct_energy_full_pct=45.,
+                instinct_oxygen_low_pct=25., instinct_oxygen_full_pct=50.,
+                instinct_fatigue_start=1.5, instinct_fatigue_stop=2.,
+                instinct_injury_stop=.5, injury_half_life_s=5.)
+# Mate scent state: strength, unit x, unit y in world axes, owner identity.
+NO_SCENT = (0.,0.,0.,0)
 
 
 def add_decision(brain, rng, column):
@@ -55,6 +62,11 @@ def inherited_traits(w,o):
     return values
 
 
+def trait_rows(w,pop):
+    """One float64 row of inherited traits per creature."""
+    return np.array([inherited_traits(w,o) for o in pop],float)
+
+
 def genetic_gap(w,a,b):
     first,second=inherited_traits(w,a),inherited_traits(w,b)
     if not first:
@@ -94,14 +106,22 @@ class Mating:
             setattr(self,key,value)
         if not self.mate_distance or not 0 < self.scent_half_life <= 10:
             raise ValueError('Positive mating distance and scent half-life required.')
+        if not 0 < self.scent_lifetime_s <= 60:
+            raise ValueError('Scent lifetime must be above 0 and at most 60 seconds.')
+        if self.scent_compatibility not in (0,1):
+            raise ValueError('Scent compatibility filter must be 0 or 1.')
+        if not (self.instinct_energy_low_pct < self.instinct_energy_full_pct
+                and self.instinct_oxygen_low_pct < self.instinct_oxygen_full_pct
+                and self.instinct_fatigue_start < self.instinct_fatigue_stop):
+            raise ValueError('Each instinct override needs its start below its end.')
+        if not (self.instinct_injury_stop > 0 and self.injury_half_life_s > 0):
+            raise ValueError('Injury limit and injury half-life must be positive.')
         self.period = max(1,round(hz/4))
         if self.minimum_mating_age_s > 100000:
             raise ValueError('Minimum mating age exceeds 100000 seconds')
         self.maturity_ticks = math.ceil(self.minimum_mating_age_s*hz)
         self.cooldown = math.ceil(self.cooldown_seconds*hz)
         self.puffs = []
-        self.table = None  # (tick, puffs as an array), shared with sense_mates.
-        self.bearing = {}
         self.births = 0
         self.blocked = 0
         self.last_check = {}
@@ -116,7 +136,7 @@ class Mating:
     def snapshot(self,pop):
         return dict(births=self.births, blocked=self.blocked,
                     checks=[self.last_check.get(o.uid) for o in pop], decisions=[o.willingness for o in pop], ready=[o.ready_tick for o in pop],
-                    puffs=self.puffs,bearing=list(self.bearing.items()))
+                    puffs=self.puffs)
 
     def restore(self,data,pop):
         self.births=data['births']
@@ -129,128 +149,62 @@ class Mating:
                     raise ValueError('Invalid mating decision')
                 o.willingness=value
         self.puffs=data['puffs']
-        self.bearing=dict(data['bearing'])
         for o,t in zip(pop,data['ready'],strict=True):
             o.ready_tick=t
 
-    def sample(self,w,ready):
-        # Each emission is a spreading Gaussian pulse. Retire after six half-lives.
-        tick,hz=w.history.tick,w.ticks_per_second
-        self.bearing.clear()
-        self.puffs=[p for p in self.puffs if tick-p[0] < 6*self.scent_half_life*hz]
-        if self.scent_rate:
-            self.puffs.extend((tick,o.uid,o.x,o.y) for o in ready)
-        if not ready or not self.puffs or not self.scent_range or not self.scent_sensitivity:
-            return
-        x,y=np.array([(o.x,o.y) for o in ready]).T
-        uid=np.array([o.uid for o in ready])
-        # Samples arrive in time order. Look at fresh pulses first. Even
-        # at distance zero, older pulses cannot exceed their decayed peak.
-        from bisect import bisect_left
-        table=np.asarray(self.puffs,dtype=float)
-        self.table=(tick,table)
-        times,owner,px,py = table.T
-        initial=max(1.,self.mate_distance)**2
-        age=(tick-times)/hz
-        variance=initial+2*self.scent_diffusion*age
-        amplitude=self.scent_rate*self.period/hz*self.scent_sensitivity*initial/variance
-        decay=np.exp2(-age/self.scent_half_life)
-        best=np.zeros(len(ready))
-        chosen=np.full(len(ready),-1)
-        end=len(times)
-        span=self.period
-        while end:
-            active=np.flatnonzero(best<=amplitude[end-1]*decay[end-1])
-            if not active.size:
-                break
-            start=bisect_left(times,tick-span+1,0,end)
-            span*=4
-            if start==end:
-                continue
-            batch=max(1,150000//(end-start))
-            for base in range(0,len(active),batch):
-                group=active[base:base+batch]
-                i,j=w._nearby(x[group],y[group],px[start:end],py[start:end],
-                              np.full(len(group),self.scent_range))
-                if not i.size:
-                    continue
-                i=group[i]
-                j+=start
-                dx=(px[j]-x[i]+w.width/2)%w.width-w.width/2
-                dy=(py[j]-y[i]+w.height/2)%w.height-w.height/2
-                dist=dx*dx+dy*dy
-                strength=amplitude[j]*np.exp(-dist/(2*variance[j]))*decay[j]
-                valid=(owner[j]!=uid[i]) & (dist<=self.scent_range**2) & (strength>=.001)
-                previous=best.copy()
-                np.maximum.at(best,i[valid],strength[valid])
-                k=np.flatnonzero(valid & (strength==best[i]))
-                if k.size:
-                    # Preserve the old stable candidate order for exact ties.
-                    if np.any(previous[i[k]]==best[i[k]]) or np.any(np.diff(i[k])==0):
-                        return self._tie_sample(w,ready)
-                    chosen[i[k]]=j[k]
-            end=start
-        i=np.flatnonzero(chosen>=0)
-        j=chosen[i]
-        dx=(px[j]-x[i]+w.width/2)%w.width-w.width/2
-        dy=(py[j]-y[i]+w.height/2)%w.height-w.height/2
-        self.bearing={int(uid[a]):math.atan2(b,d) for a,b,d in zip(i,dy,dx)}
+    def emitting(self,w):
+        """Creatures eligible and willing to reproduce now: the only scent sources."""
+        return [o for o in w.organisms if self.willing(o) and eligible(w,o)]
 
-    def _tie_sample(self,w,ready):
-        # Resolve floating-point ties with the original full search order.
-        tick,hz=w.history.tick,w.ticks_per_second
-        x,y=np.array([(o.x,o.y) for o in ready]).T
-        uid=np.array([o.uid for o in ready])
-        times,owner,px,py=np.array(self.puffs).T
-        # Bound temporary pair arrays even in dense clusters.
-        batch=max(1,150000//len(px))
-        for start in range(0,len(x),batch):
-            xs,ys=x[start:start+batch],y[start:start+batch]
-            i,j=w._nearby(xs,ys,px,py,np.full(len(xs),self.scent_range))
-            if not len(i):
-                continue
-            i+=start
-            dx=(px[j]-x[i]+w.width/2)%w.width-w.width/2
-            dy=(py[j]-y[i]+w.height/2)%w.height-w.height/2
-            dist=dx*dx+dy*dy
-            age=(tick-times[j])/hz
-            initial=max(1.,self.mate_distance)**2
-            var=initial+2*self.scent_diffusion*age
-            strength=(self.scent_rate*self.period/hz*self.scent_sensitivity*initial/var
-                      *np.exp(-dist/(2*var))*np.exp2(-age/self.scent_half_life))
-            good=(owner[j]!=uid[i]) & (dist<=self.scent_range**2) & (strength>=.001)
-            # Follow the strongest local plume, never the owner's current position.
-            k=np.flatnonzero(good)
-            if len(k):
-                k=k[np.lexsort((-strength[k],i[k]))]
-                for m in k[np.r_[True,np.diff(i[k])!=0]]:
-                    self.bearing[int(uid[i[m]])]=math.atan2(dy[m],dx[m])
+    def incompatible(self,w,receivers,sources):
+        """(receivers x sources) True where genetics forbid the pair, or None.
 
-    def sense_mates(self,w):
-        """Brain input only; hardcoded steering keeps its own search in sample().
+        The same rule as genetic_gap, from the cached trait rows, in one product.
+        """
+        if not self.scent_compatibility or self.max_genetic_gap_pct>=100:
+            return None
+        pop=w.organisms
+        cache=getattr(w,'_physiology',None)
+        if cache is not None and cache.members==[o.uid for o in pop]:
+            table=cache.trait_matrix
+        else:
+            table=trait_rows(w,pop)
+        if not table.shape[1]:
+            return None
+        where={o.uid:i for i,o in enumerate(pop)}
+        a=table[[where[o.uid] for o in receivers]]
+        b=table[[where[o.uid] for o in sources]]
+        squared=(a*a).sum(1)[:,None]+(b*b).sum(1)-2.*(a@b.T)
+        limit=(self.max_genetic_gap_pct/100.)**2*table.shape[1]
+        blocked=squared>limit+1e-12  # Rounding allowance at an exact limit.
+        return blocked if blocked.any() else None
 
-        Every awake creature finds the strongest plume left by another creature
-        that is eligible and willing now. Draws no random numbers.
+    def sense_mates(self,w,emitters=None):
+        """The one mate-scent search, for the brain inputs and automatic steering.
+
+        Every awake creature finds the strongest plume left by another, compatible
+        creature that is eligible and willing now. Draws no random numbers.
         """
         pop=w.organisms
         for o in pop:
-            o.mate_scent=(0.,0.,0.)
+            o.mate_scent=NO_SCENT
         peak=self.scent_rate*self.period/w.ticks_per_second*self.scent_sensitivity
         if not self.puffs or not self.scent_range or peak<=redesign.SCENT_FLOOR:
             return
-        sources=[o.uid for o in pop if self.willing(o) and eligible(w,o)]
+        sources=self.emitting(w) if emitters is None else emitters
         receivers=[o for o in pop if not o.sleeping]
         if not sources or not receivers:
             return
         tick,hz=w.history.tick,w.ticks_per_second
-        # sample() has usually just converted this same list; reuse its array.
-        table=self.table
-        if table is None or table[0]!=tick:
-            table=(tick,np.asarray(self.puffs,dtype=float))
-        rows=table[1]
-        rows=rows[np.isin(rows[:,1].astype(np.int64),np.array(sources,np.int64))]
+        rows=np.asarray(self.puffs,dtype=float)
+        ids=np.array([o.uid for o in sources],np.int64)
+        rows=rows[np.isin(rows[:,1].astype(np.int64),ids)]
         if not len(rows):
             return
+        blocked=self.incompatible(w,receivers,sources)
+        if blocked is not None:
+            order=np.argsort(ids)  # Column of each pulse owner in the table.
+            column=order[np.searchsorted(ids[order],rows[:,1].astype(np.int64))]
         times,owner,px,py=rows.T
         initial=max(1.,self.mate_distance)**2
         age=(tick-times)/hz
@@ -287,6 +241,8 @@ class Mating:
             dx+=dy
             hidden=dx>reach
             hidden|=owner[start:end]==uid[active,None]
+            if blocked is not None:
+                hidden|=blocked[active[:,None],column[start:end]]
             dx*=fall[start:end]
             score=np.subtract(top[start:end],dx,out=dx)
             score[hidden]=0.
@@ -304,32 +260,84 @@ class Mating:
         dy-=height*np.rint(dy/height)
         length=np.maximum(np.hypot(dx,dy),1e-12)
         level=np.minimum(1.,best[found]/span_log)
-        for i,v,ux,uy in zip(found.tolist(),level.tolist(),(dx/length).tolist(),
-                             (dy/length).tolist()):
-            receivers[i].mate_scent=(v,ux,uy)
+        for i,v,ux,uy,source in zip(found.tolist(),level.tolist(),(dx/length).tolist(),
+                                    (dy/length).tolist(),owner[pick[found]].tolist()):
+            receivers[i].mate_scent=(v,ux,uy,source)
+
+    def override_factors(self,w,o):
+        """Energy, oxygen, fatigue and injury scales (0..1) for automatic steering."""
+        capacity=o.body.capacity if o.body else w.max_energy
+        low=self.instinct_energy_low_pct/100
+        energy=(o.energy/capacity-low)/(self.instinct_energy_full_pct/100-low)
+        low=self.instinct_oxygen_low_pct/100
+        oxygen=(o.oxygen-low)/(self.instinct_oxygen_full_pct/100-low)
+        fatigue=((self.instinct_fatigue_stop-o.fatigue)
+                 /(self.instinct_fatigue_stop-self.instinct_fatigue_start))
+        injury=1.-o.hurt/self.instinct_injury_stop
+        return tuple(0. if v<0. else 1. if v>1. else v for v in (energy,oxygen,fatigue,injury))
+
+    def instinct(self,w,o):
+        """For display: steering weight now, its four scales, and why it is off."""
+        factors=self.override_factors(w,o)
+        strength,_,_,source=o.mate_scent
+        if not eligible(w,o):
+            reason='not eligible'
+        elif not self.willing(o):
+            reason='not willing'
+        elif not strength or not any(p.uid==source and self.willing(p) and eligible(w,p)
+                                     for p in w.organisms):
+            reason='no valid scent'
+        else:
+            return math.prod(factors)*self.instinct_pct/100,factors,None
+        return 0.,factors,reason
 
     def steer(self,w,turn,thrust,energy,dt):
         tick=w.history.tick
         adult_before=tick-self.maturity_ticks
-        members=[(i,o) for i,o in enumerate(w.organisms)
-                 if not o.sleeping and o.born_tick<=adult_before
-                 and o.ready_tick<=tick and o.energy>0 and o.oxygen>0
-                 and o.energy >= (o.body.threshold if o.body else w.reproduction_threshold)]
+        minimum=self.willingness_pct/100
+        ready=0
+        members=[]  # Eligible and willing: the emitters, and the only ones steered.
+        for i,o in enumerate(w.organisms):
+            if (not o.sleeping and o.born_tick<=adult_before
+                    and o.ready_tick<=tick and o.energy>0 and o.oxygen>0
+                    and o.energy >= (o.body.threshold if o.body else w.reproduction_threshold)):
+                ready+=1
+                if o.willingness is not None and o.willingness>=minimum:
+                    members.append((i,o))
         if (w.history.tick-1)%self.period==0:
-            self.sample(w,[o for _,o in members])
-            self.sense_mates(w)
-        if w.survey:
-            w.survey.diag.total['scent']+=len(members)*self.scent_rate*self.scent_cost*dt
+            lifetime=self.scent_lifetime_s*w.ticks_per_second
+            self.puffs=[p for p in self.puffs if tick-p[0]<lifetime]
+            if self.scent_rate:
+                self.puffs.extend((tick,o.uid,o.x,o.y) for _,o in members)
+            self.sense_mates(w,[o for _,o in members])
+        cost=self.scent_rate*self.scent_cost*dt
         weight=self.instinct_pct/100
+        # Rechecked every tick: a source may stop qualifying between searches.
+        valid={o.uid for _,o in members}
+        steered=0
+        applied=0.
         for i,o in members:
-            energy[i]-=self.scent_rate*self.scent_cost*dt
-            angle=self.bearing.get(o.uid)
-            if angle is None or not weight:
+            energy[i]-=cost
+            strength,ux,uy,source=o.mate_scent
+            if not weight or not strength or source not in valid:
                 continue
-            error=math.remainder(angle-o.heading,math.tau)
-            steer=max(-1.,min(1.,3*error))
-            turn[i]=(1-weight)*turn[i]+weight*steer
-            thrust[i]=(1-weight)*thrust[i]+weight*max(0.,math.cos(error))
+            a,b,c,d=self.override_factors(w,o)
+            k=weight*a*b*c*d
+            steered+=1
+            applied+=k
+            if not k:
+                continue
+            error=math.remainder(math.atan2(uy,ux)-o.heading,math.tau)
+            turning=max(-1.,min(1.,3*error))
+            turn[i]=(1-k)*turn[i]+k*turning
+            thrust[i]=(1-k)*thrust[i]+k*max(0.,math.cos(error))
+        if w.survey:
+            total=w.survey.diag.total
+            total['scent']+=len(members)*cost
+            total['eligible_ticks']+=ready
+            total['emitter_ticks']+=len(members)
+            total['steered_ticks']+=steered
+            total['instinct_weight_sum']+=applied
 
     def pairs(self,w):
         tick=w.history.tick
@@ -407,6 +415,8 @@ class Mating:
         a.energy-=ea
         b.energy-=eb
         a.ready_tick=b.ready_tick=w.history.tick+self.cooldown
+        # The parents no longer qualify: their trails go with them.
+        self.puffs=[p for p in self.puffs if p[1]!=a.uid and p[1]!=b.uid]
         child=Organism(a.x,a.y,rng.uniform(0,math.tau),ea+eb,brain,body,born_tick=w.history.tick)
         child.smell_trait = w.inherit_smell(a,b)
         child.night_trait = w.inherit_night(a,b)

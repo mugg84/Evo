@@ -61,7 +61,7 @@ def snapshot(world, config, speed, *, binary=False):
         "recurrence": ([(o.uid, o.brain.feedback.tolist(), o.brain.state.tolist())
                         for o in world.organisms] if world.recurrent_rng is not None else None),
         "survey": world.survey.snapshot() if world.survey else getattr(world,'survey_state',None),
-        "version": 36, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
+        "version": 37, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
         "predation": world.web.snapshot() if getattr(world,"web",None) else None, "lineage": world.lineage.snapshot(world.organisms), "config": config, "speed": speed,
         "rng": {name: rng.bit_generator.state for name, rng in generators(world).items()},
         "recognition": world.recognition.snapshot(world),
@@ -71,7 +71,7 @@ def snapshot(world, config, speed, *, binary=False):
             (o.x, o.y, o.heading, o.energy, o.born_tick,
              o.body.genes if o.body else None, o.digestion,
              None if binary else o.brain.hidden.tolist(),
-             None if binary else o.brain.output.tolist(), o.swim, o.oxygen, o.aquatic, o.vx, o.vy, o.night_trait, o.pain, o.touched, o.vibration, o.smell_trait, o.odours, o.oxygen_trend, o.mate_scent, o.brain.ids)
+             None if binary else o.brain.output.tolist(), o.swim, o.oxygen, o.aquatic, o.vx, o.vy, o.night_trait, o.pain, o.touched, o.vibration, o.smell_trait, o.odours, o.oxygen_trend, o.mate_scent, o.hurt, o.brain.ids)
             for o in world.organisms
         ],
         "history": dict(tick=history.tick, births=history.births, deaths=history.deaths,
@@ -138,12 +138,15 @@ def save(world, config, speed, title=None, automatic=False):
 
 
 def restore_organism(record, world, upgrade_rng=None):
-    x, y, heading, energy, born, genes, diet, first, second, swim, oxygen, aquatic, vx, vy, night, pain, touched, vibration, smell, odours, trend, mate_scent, ids = record
+    x, y, heading, energy, born, genes, diet, first, second, swim, oxygen, aquatic, vx, vy, night, pain, touched, vibration, smell, odours, trend, mate_scent, hurt, ids = record
     if not -1 <= trend <= 1:
         raise ValueError("Invalid oxygen trend")
-    if (len(mate_scent)!=3 or not 0 <= mate_scent[0] <= 1
-            or not all(-1.000001 <= v <= 1.000001 for v in mate_scent)):
+    if (len(mate_scent)!=4 or not 0 <= mate_scent[0] <= 1
+            or not all(-1.000001 <= v <= 1.000001 for v in mate_scent[:3])
+            or type(mate_scent[3]) is not int or mate_scent[3] < 0):
         raise ValueError("Invalid mate scent state")
+    if not 0 <= hurt < float('inf'):
+        raise ValueError("Invalid injury memory")
     if not 0 <= smell <= 1 or len(odours)!=6 or not all(-1.000001 <= v <= 1.000001 for v in odours):
         raise ValueError("Invalid olfactory state")
     if len(vibration)!=3 or not 0 <= vibration[0] <= 1 or not all(-1.000001 <= v <= 1.000001 for v in vibration):
@@ -175,7 +178,7 @@ def restore_organism(record, world, upgrade_rng=None):
     digestion = Digestion(*diet) if world.diet else None
     return Organism(x, y, heading, energy, brain, body, digestion, born, swim,
                     oxygen=oxygen, aquatic=aquatic, vx=vx, vy=vy, night_trait=night, pain=pain, touched=touched, vibration=tuple(vibration), smell_trait=smell, odours=tuple(odours),
-                    oxygen_trend=trend, mate_scent=tuple(mate_scent))
+                    oxygen_trend=trend, mate_scent=tuple(mate_scent), hurt=hurt)
 
 
 def load(path, create_world):
@@ -183,7 +186,7 @@ def load(path, create_world):
         try:
             with zipfile.ZipFile(path) as file:
                 data = json.loads(file.read("state.json"))
-                if data["version"] != 36:
+                if data["version"] != 37:
                     raise ValueError("Start a new world. Saves from before the redesign have different brain inputs and sleep state.")
                 return _restore(data, create_world, file)
         except (zipfile.BadZipFile, RuntimeError) as exc:
@@ -251,7 +254,7 @@ def _restore(data, create_world, file):
     world.structure.next_id = next_id
     upgrade_rng = (np.random.default_rng([config['world']['random_seed'],1550])
                    if data["version"] < 21 else None)
-    if data["version"] == 36:
+    if data["version"] == 37:
         world.organisms = []
         outputs = 3 + int(bool(world.web)) + int(bool(world.rest))
         with file.open("brains.f64") as stream:
@@ -341,7 +344,6 @@ def _restore(data, create_world, file):
         young={o.uid for o in world.organisms if world.mating.immature(o,world.history.tick)}
         if young:
             world.mating.puffs=[p for p in world.mating.puffs if p[1] not in young]
-            world.mating.bearing.clear()
     world.recognition.restore(world,data["recognition"])
     world.survey_state=data.get("survey")
     return world, config, speed

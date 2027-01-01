@@ -3,7 +3,7 @@ from simulation.landscape import Landscape
 from simulation.history import History
 from simulation import neighbours, accelerator
 from simulation import senses, redesign
-from simulation.mating import Mating, add_decision
+from simulation.mating import Mating, add_decision, trait_rows
 from simulation.lineage import Lineage
 from simulation.mobility import Mobility
 from simulation.respiration import Respiration
@@ -124,6 +124,7 @@ class Physiology:
             self.upkeep = np.array([.08*(o.thermal.tolerance/6.)**2 for o in pop])
         if world.respiration:
             self.uptake = np.array([o.aquatic for o in pop])
+        self.trait_matrix = trait_rows(world,pop)  # For mate-scent compatibility.
 
 
     @staticmethod
@@ -806,10 +807,10 @@ class World:
     def _redesign_inputs(self, signals, population, x, y, reach, c, s, frame):
         """Own state and side cover. Neighbour traits are written with the neighbour."""
         block = signals[:, self.extra_start:self.extra_start+redesign.WIDTH]
-        silent = (0.,0.,0.)
+        silent = (0.,0.,0.,0)
         scent = np.fromiter(chain.from_iterable(
-            [silent if o.sleeping else o.mate_scent for o in population]), float, 3*len(population))
-        strength, ux, uy = scent.reshape(-1,3).T
+            [silent if o.sleeping else o.mate_scent for o in population]), float, 4*len(population))
+        strength, ux, uy = scent.reshape(-1,4).T[:3]
         block[:, redesign.SCENT] = strength
         block[:, redesign.SCENT_FORWARD] = strength*(ux*c+uy*s)
         block[:, redesign.SCENT_LEFT] = strength*(uy*c-ux*s)
@@ -976,6 +977,9 @@ class World:
             for o in pop:
                 o.pain *= decay
         if self.web:
+            fade = .5**(dt/self.mating.injury_half_life_s)
+            for o in pop:
+                o.hurt *= fade
             self.web.resolve(self, frame, actions[2], energy, oxygen, dt)
         # Keep scalar trig and wrap order to preserve exact trajectories.
         death = False

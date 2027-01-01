@@ -45,7 +45,8 @@ class Organism:
     ready_tick: int = 0
     willingness: float | None = None
     oxygen_trend: float = 0.  # Normalised change over the last physiology update.
-    mate_scent: tuple = (0.,0.,0.)  # Strength, then unit direction in world axes.
+    mate_scent: tuple = (0.,0.,0.,0)  # Strength, unit direction in world axes, source identity.
+    hurt: float = 0.  # Damage taken, fading with the injury half-life.
     @property
     def visual_scale(self):
         return self.body.genes.size if self.body else None

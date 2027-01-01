@@ -1,0 +1,340 @@
+previous 2 done
+new 1 done
+previous 3 done
+previous 1 done
+previous 7 done
+new 3 done
+previous 42 done
+new 2 done
+new_0 7 done
+new 42 done
+new 7 done
+new_0 1 done
+new_0 42 done
+new_0 2 done
+new_0 3 done
+new_100 42 done
+new_100 7 done
+new_100 2 done
+new_100 1 done
+new_100 3 done
+
+===== previous
+seed 42: alive  109 births  1561 deaths  1752 extinct None oldest generation 13
+   population per 100 s [300, 302, 428, 259, 219, 199, 199, 200, 210, 214, 218, 229, 214, 231, 213, 194, 181, 146, 133, 126, 127, 107, 94, 100, 111, 108, 107, 100, 94, 109]
+   births per 500 s     [302, 272, 333, 272, 194, 188]
+seed  7: alive   65 births   857 deaths  1092 extinct None oldest generation 13
+   population per 100 s [300, 305, 422, 226, 179, 136, 116, 99, 92, 86, 96, 107, 98, 78, 73, 66, 63, 62, 71, 63, 65, 52, 54, 63, 72, 75, 65, 63, 65, 65]
+   births per 500 s     [282, 119, 147, 91, 103, 115]
+seed  1: alive   58 births   816 deaths  1058 extinct None oldest generation 11
+   population per 100 s [300, 303, 422, 202, 130, 111, 94, 93, 87, 67, 65, 71, 72, 82, 97, 94, 91, 90, 86, 77, 80, 66, 73, 70, 66, 67, 64, 66, 63, 58]
+   births per 500 s     [261, 100, 113, 124, 115, 103]
+seed  2: alive   14 births   365 deaths   651 extinct None oldest generation 10
+   population per 100 s [300, 302, 380, 194, 125, 89, 67, 57, 47, 29, 22, 20, 25, 26, 20, 20, 16, 14, 14, 8, 6, 7, 9, 11, 10, 15, 15, 15, 12, 14]
+   births per 500 s     [230, 58, 31, 13, 10, 23]
+seed  3: alive   99 births   861 deaths  1062 extinct None oldest generation 13
+   population per 100 s [300, 303, 429, 213, 144, 108, 91, 75, 61, 50, 36, 36, 47, 47, 54, 59, 66, 76, 91, 95, 90, 90, 90, 97, 89, 91, 82, 90, 101, 99]
+   births per 500 s     [260, 83, 62, 125, 160, 171]
+
+===== new
+seed 42: alive   67 births  1439 deaths  1672 extinct None oldest generation 12
+   population per 100 s [300, 302, 411, 252, 196, 156, 146, 143, 152, 170, 182, 188, 216, 234, 235, 224, 196, 189, 191, 195, 189, 173, 142, 142, 136, 148, 135, 99, 69, 67]
+   births per 500 s     [257, 194, 285, 282, 249, 172]
+seed  7: alive  181 births  1497 deaths  1616 extinct None oldest generation 11
+   population per 100 s [300, 305, 411, 275, 205, 178, 135, 131, 128, 123, 111, 107, 114, 125, 148, 169, 201, 237, 265, 250, 236, 216, 200, 195, 210, 202, 193, 172, 174, 181]
+   births per 500 s     [278, 150, 131, 320, 314, 304]
+seed  1: alive  113 births   680 deaths   867 extinct None oldest generation 11
+   population per 100 s [300, 303, 423, 249, 180, 110, 97, 82, 78, 64, 47, 51, 48, 45, 51, 61, 66, 55, 57, 60, 58, 60, 73, 79, 72, 73, 65, 76, 96, 113]
+   births per 500 s     [263, 88, 56, 76, 85, 112]
+seed  2: alive  229 births  1230 deaths  1301 extinct None oldest generation 13
+   population per 100 s [300, 302, 385, 215, 153, 101, 87, 82, 80, 79, 86, 89, 86, 89, 109, 123, 140, 173, 216, 241, 265, 231, 216, 239, 248, 252, 237, 226, 228, 229]
+   births per 500 s     [219, 84, 114, 252, 297, 264]
+seed  3: alive   92 births  1193 deaths  1401 extinct None oldest generation 13
+   population per 100 s [300, 303, 411, 237, 165, 130, 110, 111, 114, 111, 96, 101, 110, 120, 147, 151, 168, 167, 171, 164, 174, 163, 157, 147, 127, 116, 126, 109, 87, 92]
+   births per 500 s     [254, 119, 141, 257, 253, 169]
+
+===== new_0
+seed 42: alive  102 births  1335 deaths  1533 extinct None oldest generation 11
+   population per 100 s [300, 302, 382, 251, 175, 152, 136, 132, 139, 145, 154, 165, 186, 234, 244, 230, 237, 232, 222, 233, 230, 216, 213, 211, 204, 195, 168, 123, 111, 102]
+   births per 500 s     [208, 142, 249, 271, 283, 182]
+seed  7: alive  131 births  1191 deaths  1360 extinct None oldest generation 11
+   population per 100 s [300, 305, 378, 267, 191, 157, 140, 126, 127, 118, 115, 121, 125, 126, 155, 155, 159, 166, 184, 184, 196, 201, 199, 203, 184, 168, 154, 142, 123, 131]
+   births per 500 s     [214, 121, 143, 235, 279, 199]
+seed  1: alive    5 births   281 deaths   576 extinct None oldest generation 6
+   population per 100 s [300, 303, 383, 241, 151, 108, 89, 67, 55, 56, 52, 48, 42, 37, 32, 29, 25, 22, 23, 17, 16, 11, 11, 10, 10, 9, 7, 5, 4, 5]
+   births per 500 s     [195, 50, 19, 12, 4, 1]
+seed  2: alive   24 births   250 deaths   526 extinct None oldest generation 6
+   population per 100 s [300, 302, 345, 217, 133, 95, 68, 54, 48, 40, 33, 29, 26, 21, 23, 24, 25, 23, 20, 18, 19, 19, 18, 19, 17, 20, 20, 22, 22, 24]
+   births per 500 s     [161, 37, 13, 13, 10, 16]
+seed  3: alive  219 births   810 deaths   891 extinct None oldest generation 12
+   population per 100 s [300, 303, 378, 227, 165, 124, 96, 84, 71, 61, 52, 52, 51, 52, 58, 59, 58, 62, 71, 75, 93, 103, 119, 144, 153, 164, 202, 216, 215, 219]
+   births per 500 s     [184, 63, 48, 72, 153, 290]
+
+===== new_100
+seed 42: alive   98 births  1412 deaths  1614 extinct None oldest generation 11
+   population per 100 s [300, 302, 423, 256, 213, 171, 161, 162, 186, 179, 195, 194, 201, 198, 194, 198, 184, 154, 140, 123, 107, 95, 90, 93, 86, 91, 106, 106, 94, 98]
+   births per 500 s     [301, 227, 300, 273, 151, 160]
+seed  7: alive   81 births  1306 deaths  1525 extinct None oldest generation 13
+   population per 100 s [300, 305, 419, 268, 217, 183, 168, 177, 170, 181, 185, 183, 201, 204, 217, 189, 171, 174, 144, 138, 122, 114, 103, 78, 74, 76, 71, 71, 70, 81]
+   births per 500 s     [293, 214, 286, 253, 147, 113]
+seed  1: alive  136 births  1492 deaths  1656 extinct None oldest generation 13
+   population per 100 s [300, 303, 436, 236, 169, 144, 120, 109, 101, 100, 102, 105, 126, 153, 181, 187, 183, 176, 159, 164, 176, 168, 163, 157, 164, 163, 169, 146, 138, 136]
+   births per 500 s     [281, 136, 205, 298, 288, 284]
+seed  2: alive  211 births   828 deaths   917 extinct None oldest generation 12
+   population per 100 s [300, 302, 387, 206, 143, 109, 82, 67, 55, 46, 31, 41, 37, 46, 44, 47, 44, 41, 44, 51, 72, 77, 92, 118, 127, 141, 178, 198, 219, 211]
+   births per 500 s     [233, 72, 48, 48, 142, 285]
+seed  3: alive  116 births  1505 deaths  1689 extinct None oldest generation 13
+   population per 100 s [300, 303, 420, 248, 180, 141, 117, 112, 111, 103, 107, 116, 136, 155, 195, 207, 211, 223, 217, 198, 213, 194, 166, 168, 186, 195, 166, 155, 133, 116]
+   births per 500 s     [277, 132, 203, 322, 310, 261]
+
+--- seed 42
+                            previous           new         new_0       new_100
+alive                        109.000        67.000       102.000        98.000
+mean_alive                   186.231       191.239       204.616       174.690
+births                      1561.000      1439.000      1335.000      1412.000
+births_per_elig_min            5.047         1.746         0.937         2.811
+eligible_share                 0.033         0.086         0.139         0.058
+willing_of_eligible            0.908         0.787         0.863         0.722
+follow_of_eligible             0.964         0.707         0.835         0.520
+follow_of_all                  0.032         0.061         0.116         0.030
+follow_s_per_min              57.856        42.391        50.074        31.179
+invalid_share                  0.584         0.000         0.000         0.000
+stale_skipped                  0.000         0.034         0.022         0.046
+unwilling_follower             0.093         0.000         0.000         0.000
+pursuits                    4210.000      6892.000      8075.000      6177.000
+unsuccessful                   0.286         0.593         0.691         0.552
+weight                         0.900         0.280         0.000         0.633
+elig_damage_per_min            0.427         0.259         0.203         0.298
+killed_eligible               59.000        74.000        84.000        53.000
+killed_share                   0.409         0.419         0.344         0.402
+starved_share                  0.575         0.572         0.635         0.580
+suffocated_share               0.015         0.009         0.021         0.018
+age_at_death                 304.756       331.243       372.255       307.393
+immature_share                 0.405         0.407         0.378         0.425
+adult_breeding_share           0.765         0.729         0.667         0.726
+children_per_adult             2.817         2.793         2.552         2.825
+energy_p50                     0.349         0.370         0.391         0.360
+fatigue_p50                    0.476         0.489         0.472         0.402
+fatigue_p90                    1.802         1.917         1.957         1.516
+tired_share                    0.142         0.153         0.160         0.102
+mean_energy                        -         0.969         0.977         0.962
+cut_energy                         -         0.229         0.174         0.272
+mean_oxygen                        -         0.993         0.993         0.988
+cut_oxygen                         -         0.010         0.013         0.018
+mean_fatigue                       -         0.615         0.737         0.714
+cut_fatigue                        -         0.459         0.333         0.348
+mean_injury                        -         0.945         0.959         0.935
+cut_injury                         -         0.834         0.740         0.862
+overridden                         -         0.910         0.836         0.917
+zeroed                             -         0.317         1.000         0.237
+
+--- seed 7
+                            previous           new         new_0       new_100
+alive                         65.000       181.000       131.000        81.000
+mean_alive                   118.425       200.190       180.552       172.833
+births                       857.000      1497.000      1191.000      1306.000
+births_per_elig_min            3.874         1.866         0.841         2.331
+eligible_share                 0.037         0.080         0.157         0.065
+willing_of_eligible            0.787         0.651         0.781         0.636
+follow_of_eligible             0.926         0.548         0.752         0.461
+follow_of_all                  0.035         0.044         0.118         0.030
+follow_s_per_min              55.550        32.869        45.132        27.640
+invalid_share                  0.627         0.000         0.000         0.000
+stale_skipped                  0.000         0.040         0.023         0.042
+unwilling_follower             0.219         0.000         0.000         0.000
+pursuits                    2452.000      7862.000      7795.000      6071.000
+unsuccessful                   0.326         0.635         0.713         0.578
+weight                         0.900         0.364         0.000         0.578
+elig_damage_per_min            0.425         0.251         0.205         0.287
+killed_eligible               29.000        60.000        72.000        53.000
+killed_share                   0.270         0.369         0.382         0.359
+starved_share                  0.719         0.616         0.598         0.624
+suffocated_share               0.011         0.015         0.021         0.016
+age_at_death                 308.987       339.120       362.655       322.855
+immature_share                 0.384         0.402         0.374         0.391
+adult_breeding_share           0.718         0.696         0.674         0.711
+children_per_adult             2.367         2.752         2.440         2.634
+energy_p50                     0.346         0.360         0.425         0.355
+fatigue_p50                    0.371         0.342         0.481         0.419
+fatigue_p90                    1.642         1.419         2.000         1.853
+tired_share                    0.117         0.092         0.174         0.142
+mean_energy                        -         0.964         0.981         0.961
+cut_energy                         -         0.268         0.147         0.284
+mean_oxygen                        -         0.994         0.988         0.986
+cut_oxygen                         -         0.014         0.020         0.026
+mean_fatigue                       -         0.808         0.701         0.652
+cut_fatigue                        -         0.249         0.370         0.415
+mean_injury                        -         0.943         0.957         0.933
+cut_injury                         -         0.778         0.760         0.848
+overridden                         -         0.884         0.843         0.914
+zeroed                             -         0.143         1.000         0.282
+
+--- seed 1
+                            previous           new         new_0       new_100
+alive                         58.000       113.000         5.000       136.000
+mean_alive                   116.426       110.410        78.062       175.574
+births                       816.000       680.000       281.000      1492.000
+births_per_elig_min            4.347         1.401         0.569         2.955
+eligible_share                 0.032         0.088         0.127         0.058
+willing_of_eligible            0.901         0.718         0.834         0.751
+follow_of_eligible             0.909         0.550         0.684         0.563
+follow_of_all                  0.029         0.048         0.087         0.032
+follow_s_per_min              54.537        33.012        41.018        33.800
+invalid_share                  0.597         0.000         0.000         0.000
+stale_skipped                  0.000         0.033         0.020         0.034
+unwilling_follower             0.102         0.000         0.000         0.000
+pursuits                    2291.000      3991.000      2470.000      5860.000
+unsuccessful                   0.321         0.668         0.795         0.503
+weight                         0.900         0.286         0.000         0.591
+elig_damage_per_min            0.347         0.099         0.044         0.312
+killed_eligible               20.000         3.000         2.000        55.000
+killed_share                   0.175         0.045         0.019         0.457
+starved_share                  0.817         0.940         0.970         0.527
+suffocated_share               0.009         0.015         0.010         0.016
+age_at_death                 309.117       332.928       393.928       298.411
+immature_share                 0.399         0.391         0.280         0.422
+adult_breeding_share           0.731         0.653         0.588         0.780
+children_per_adult             2.318         2.061         1.299         2.896
+energy_p50                     0.333         0.360         0.388         0.386
+fatigue_p50                    0.391         0.400         0.372         0.399
+fatigue_p90                    1.512         1.868         1.460         1.612
+tired_share                    0.101         0.139         0.096         0.114
+mean_energy                        -         0.969         0.976         0.965
+cut_energy                         -         0.235         0.188         0.256
+mean_oxygen                        -         0.985         0.999         0.988
+cut_oxygen                         -         0.024         0.001         0.018
+mean_fatigue                       -         0.609         0.830         0.671
+cut_fatigue                        -         0.456         0.216         0.402
+mean_injury                        -         0.978         0.989         0.928
+cut_injury                         -         0.567         0.266         0.871
+overridden                         -         0.804         0.529         0.921
+zeroed                             -         0.320         1.000         0.267
+
+--- seed 2
+                            previous           new         new_0       new_100
+alive                         14.000       229.000        24.000       211.000
+mean_alive                    68.847       185.744        73.201       121.675
+births                       365.000      1230.000       250.000       828.000
+births_per_elig_min            3.342         1.738         0.452         1.770
+eligible_share                 0.032         0.076         0.151         0.077
+willing_of_eligible            0.696         0.822         0.870         0.606
+follow_of_eligible             0.721         0.731         0.720         0.421
+follow_of_all                  0.023         0.056         0.109         0.032
+follow_s_per_min              43.270        43.843        43.225        25.284
+invalid_share                  0.657         0.000         0.000         0.000
+stale_skipped                  0.000         0.026         0.016         0.048
+unwilling_follower             0.295         0.000         0.000         0.000
+pursuits                    1061.000      6172.000      2727.000      4312.000
+unsuccessful                   0.330         0.610         0.836         0.625
+weight                         0.900         0.267         0.000         0.519
+elig_damage_per_min            0.215         0.118         0.012         0.150
+killed_eligible                8.000         6.000         0.000        16.000
+killed_share                   0.034         0.086         0.002         0.137
+starved_share                  0.954         0.895         0.989         0.832
+suffocated_share               0.012         0.019         0.010         0.031
+age_at_death                 310.198       358.323       374.081       324.495
+immature_share                 0.355         0.360         0.274         0.369
+adult_breeding_share           0.667         0.678         0.539         0.677
+children_per_adult             1.669         2.311         1.115         2.145
+energy_p50                     0.350         0.336         0.438         0.372
+fatigue_p50                    0.307         0.555         0.340         0.456
+fatigue_p90                    1.177         2.000         1.413         1.892
+tired_share                    0.059         0.189         0.089         0.150
+mean_energy                        -         0.960         0.983         0.969
+cut_energy                         -         0.299         0.134         0.221
+mean_oxygen                        -         0.984         0.985         0.973
+cut_oxygen                         -         0.021         0.018         0.044
+mean_fatigue                       -         0.579         0.825         0.577
+cut_fatigue                        -         0.501         0.227         0.508
+mean_injury                        -         0.971         0.997         0.961
+cut_injury                         -         0.666         0.101         0.670
+overridden                         -         0.858         0.421         0.850
+zeroed                             -         0.341         1.000         0.359
+
+--- seed 3
+                            previous           new         new_0       new_100
+alive                         99.000        92.000       219.000       116.000
+mean_alive                   114.527       161.176       136.215       187.237
+births                       861.000      1193.000       810.000      1505.000
+births_per_elig_min            3.730         1.622         0.800         2.672
+eligible_share                 0.040         0.091         0.149         0.060
+willing_of_eligible            0.799         0.802         0.903         0.704
+follow_of_eligible             0.922         0.710         0.861         0.529
+follow_of_all                  0.037         0.065         0.128         0.032
+follow_s_per_min              55.342        42.587        51.658        31.716
+invalid_share                  0.611         0.000         0.000         0.000
+stale_skipped                  0.000         0.026         0.016         0.042
+unwilling_follower             0.211         0.000         0.000         0.000
+pursuits                    2400.000      5869.000      4592.000      6408.000
+unsuccessful                   0.301         0.605         0.670         0.538
+weight                         0.900         0.252         0.000         0.587
+elig_damage_per_min            0.503         0.235         0.119         0.266
+killed_eligible               54.000        65.000        22.000        55.000
+killed_share                   0.300         0.340         0.165         0.436
+starved_share                  0.683         0.645         0.797         0.550
+suffocated_share               0.017         0.015         0.038         0.014
+age_at_death                 302.876       325.976       376.510       313.856
+immature_share                 0.353         0.404         0.336         0.414
+adult_breeding_share           0.737         0.743         0.649         0.753
+children_per_adult             2.290         2.648         1.959         2.862
+energy_p50                     0.380         0.396         0.425         0.371
+fatigue_p50                    0.424         0.476         0.450         0.442
+fatigue_p90                    1.663         1.967         1.981         1.786
+tired_share                    0.122         0.160         0.154         0.137
+mean_energy                        -         0.974         0.983         0.964
+cut_energy                         -         0.192         0.136         0.264
+mean_oxygen                        -         0.988         0.992         0.991
+cut_oxygen                         -         0.016         0.014         0.013
+mean_fatigue                       -         0.555         0.696         0.657
+cut_fatigue                        -         0.524         0.364         0.411
+mean_injury                        -         0.949         0.974         0.939
+cut_injury                         -         0.808         0.555         0.820
+overridden                         -         0.915         0.738         0.909
+zeroed                             -         0.372         1.000         0.277
+
+--- mean of seeds
+                            previous           new         new_0       new_100
+alive                         69.000       136.400        96.200       128.400
+mean_alive                   120.891       169.752       134.529       166.402
+births                       892.000      1207.800       773.400      1308.600
+births_per_elig_min            4.068         1.675         0.720         2.508
+eligible_share                 0.035         0.084         0.145         0.063
+willing_of_eligible            0.818         0.756         0.850         0.684
+follow_of_eligible             0.889         0.649         0.770         0.499
+follow_of_all                  0.031         0.055         0.112         0.031
+follow_s_per_min              53.311        38.940        46.221        29.924
+invalid_share                  0.615         0.000         0.000         0.000
+stale_skipped                  0.000         0.032         0.019         0.043
+unwilling_follower             0.184         0.000         0.000         0.000
+pursuits                    2482.800      6157.200      5131.800      5765.600
+unsuccessful                   0.313         0.622         0.741         0.559
+weight                         0.900         0.290         0.000         0.582
+elig_damage_per_min            0.383         0.192         0.117         0.263
+killed_eligible               34.000        41.600        36.000        46.400
+killed_share                   0.238         0.252         0.182         0.358
+starved_share                  0.749         0.734         0.798         0.623
+suffocated_share               0.013         0.015         0.020         0.019
+age_at_death                 307.187       337.518       375.886       313.402
+immature_share                 0.379         0.393         0.328         0.404
+adult_breeding_share           0.723         0.700         0.623         0.729
+children_per_adult             2.292         2.513         1.873         2.672
+energy_p50                     0.351         0.364         0.413         0.369
+fatigue_p50                    0.394         0.453         0.423         0.424
+fatigue_p90                    1.559         1.834         1.762         1.732
+tired_share                    0.108         0.146         0.135         0.129
+mean_energy                        -         0.967         0.980         0.964
+cut_energy                         -         0.245         0.156         0.259
+mean_oxygen                        -         0.989         0.991         0.985
+cut_oxygen                         -         0.017         0.013         0.024
+mean_fatigue                       -         0.633         0.758         0.654
+cut_fatigue                        -         0.438         0.302         0.417
+mean_injury                        -         0.957         0.975         0.939
+cut_injury                         -         0.731         0.484         0.814
+overridden                         -         0.874         0.673         0.902
+zeroed                             -         0.299         1.000         0.285
+
+new: alive at end / previous, per seed 42:0.61 7:2.78 1:1.95 2:16.36 3:0.93; total 1.98
+
+new_0: alive at end / previous, per seed 42:0.94 7:2.02 1:0.09 2:1.71 3:2.21; total 1.39
+
+new_100: alive at end / previous, per seed 42:0.90 7:1.25 1:2.34 2:15.07 3:1.17; total 1.86

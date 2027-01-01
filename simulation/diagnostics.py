@@ -13,7 +13,8 @@ FIELDS = ['diagnostic_start_s','reserve','mean_reserve_pct','low_energy','cooldo
           'juveniles','ready_now','scent_now','diagnostic_births','diagnostic_deaths',
           'no_willing_ticks','one_willing_ticks','multiple_willing_ticks',
           'no_encounter_ticks','all_blocked_ticks','reserve_at_death','unpaid_cost',
-          'offspring_transfer', *CAUSES,*COSTS,*GAINS,
+          'offspring_transfer','eligible_ticks','emitter_ticks','steered_ticks','instinct_weight_sum',
+          *CAUSES,*COSTS,*GAINS,
           *(p+'_'+k for p in PHASES for k in PHASE_KEYS)]
 
 
@@ -104,5 +105,5 @@ class Diagnostics:
                 result['cooldown']+=1
             else:
                 result['ready_now']+=1
-                result['scent_now']+=int(o.uid in w.mating.bearing)
+                result['scent_now']+=int(o.mate_scent[0]>0)
         return result

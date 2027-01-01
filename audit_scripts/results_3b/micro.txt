@@ -1,0 +1,6 @@
+compatibility 100 x 50, limit 25%: 0.062 ms per search (0.0078 ms/tick); 0.0% blocked
+compatibility 300 x 150, limit 25%: 0.168 ms per search (0.0210 ms/tick); 0.0% blocked
+compatibility 100 x 50, limit 5%: 0.058 ms per search (0.0072 ms/tick); 51.9% blocked
+compatibility 300 x 150, limit 5%: 0.153 ms per search (0.0192 ms/tick); 47.5% blocked
+override factors: 0.73 us per steered creature-tick
+trait rows: 2.06 us per creature (built at birth)

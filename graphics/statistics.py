@@ -1,4 +1,5 @@
 """Live dashboard using the existing screen camera and Arcade text cache."""
+import math
 import arcade
 import numpy as np
 from graphics.settings import hit
@@ -684,12 +685,17 @@ class Statistics:
         ready=[o for o in world.organisms if eligible(world,o)]
         willing=sum(world.mating.willing(o) for o in ready)
         pending=sum(o.willingness is None for o in ready)
+        sources={o.uid for o in ready if world.mating.willing(o)}
+        weights=[world.mating.instinct_pct/100*math.prod(world.mating.override_factors(world,o))
+                 for o in ready if o.uid in sources and o.mate_scent[0] and o.mate_scent[3] in sources]
         panel(3,'Mating readiness  •  now',[
             ('Juveniles',current['juveniles']),
             ('Sleeping adults',sum(o.sleeping and not world.mating.immature(o,world.history.tick) for o in world.organisms)),
             ('Below threshold',current['low_energy']),('On cooldown',current['cooldown']),
             ('Eligible',len(ready)),('Willing',willing),('Declining',len(ready)-willing-pending),
-            ('Undecided',pending),('Eligible with scent',current['scent_now'])],BLUE)
+            ('Undecided',pending),('Eligible with scent',current['scent_now']),
+            ('Auto-steered now',len(weights)),
+            ('Mean steering weight',pct(sum(weights),len(weights)) if weights else '—')],BLUE)
         multiple=r['multiple_willing_ticks']
         far=r['no_encounter_ticks']
         blocked=r['all_blocked_ticks']

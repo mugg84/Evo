@@ -9,6 +9,7 @@ from simulation.diet import validate_diet
 from simulation.food import validate_food
 from simulation.genetics import validate as validate_genetics
 from simulation.rest import sleep_rules
+from simulation.mating import Mating
 
 from graphics.visuals import THEME
 
@@ -116,9 +117,8 @@ PAGES = [
             ]),
             ("Genetic compatibility", [
                 ("evolution", "max_genetic_gap_pct", "Maximum genetic difference (%)", float, 100),
+                ("evolution", "scent_compatibility", "Hide incompatible mate scent", int, 1),
             ]),
-        ],
-        [
             ("Pheromones", [
                 ("evolution", "scent_rate", "Scent units per second", float, 10000),
                 ("evolution", "scent_cost", "Energy per scent unit", float, 10000),
@@ -126,7 +126,20 @@ PAGES = [
                 ("evolution", "scent_half_life", "Half-life (s)", float, 10),
                 ("evolution", "scent_range", "Detection range", float, 100000),
                 ("evolution", "scent_sensitivity", "Detection sensitivity", float, 100000),
-                ("evolution", "instinct_pct", "Attraction instinct (%)", float, 100),
+                ("evolution", "scent_lifetime_s", "Pulse lifetime (s)", float, 60),
+            ]),
+        ],
+        [
+            ("Mating instinct", [
+                ("evolution", "instinct_pct", "Automatic mate steering (%)", float, 100),
+                ("evolution", "instinct_energy_low_pct", "Energy: off below (% capacity)", float, 100),
+                ("evolution", "instinct_energy_full_pct", "Energy: full above (% capacity)", float, 100),
+                ("evolution", "instinct_oxygen_low_pct", "Oxygen: off below (%)", float, 100),
+                ("evolution", "instinct_oxygen_full_pct", "Oxygen: full above (%)", float, 100),
+                ("evolution", "instinct_fatigue_start", "Fatigue: fading above", float, 10),
+                ("evolution", "instinct_fatigue_stop", "Fatigue: off at", float, 10),
+                ("evolution", "instinct_injury_stop", "Injury: off at recent damage", float, 100),
+                ("evolution", "injury_half_life_s", "Injury memory half-life (s)", float, 3600),
             ]),
         ],
     ]),
@@ -560,6 +573,7 @@ class Settings:
         org, food, evo = result["organisms"], result["food"], result["evolution"]
         if not evo["mate_distance"] or not evo["scent_half_life"]:
             raise ValueError("Mating distance and scent half-life must be positive.")
+        Mating(evo, result["world"]["ticks_per_second"])  # Lifetime and override limits.
         validate_structure(result["brain"])
         validate_food(food)
         validate_diet(result["diet"])

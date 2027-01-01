@@ -14,7 +14,10 @@ def fields(w):
         keys.update((section,name) for name in names.split())
     allow('food','max_count regeneration_per_second fruit_percent fungi_percent energy_per_item fruit_energy fungi_energy')
     allow('organisms','basal_energy_per_second extra_energy_per_second_at_max_speed feeding_radius')
-    allow('evolution','minimum_mating_age_s mate_distance cooldown_seconds willingness_pct reproduction_energy_threshold offspring_energy_fraction instinct_pct scent_rate scent_cost')
+    allow('evolution','minimum_mating_age_s mate_distance cooldown_seconds willingness_pct reproduction_energy_threshold offspring_energy_fraction instinct_pct scent_rate scent_cost '
+          'scent_lifetime_s scent_compatibility instinct_energy_low_pct instinct_energy_full_pct '
+          'instinct_oxygen_low_pct instinct_oxygen_full_pct instinct_fatigue_start instinct_fatigue_stop '
+          'instinct_injury_stop injury_half_life_s')
     if w.rest:
         allow('brain',' '.join(SLEEP))
     if w.daylight:
@@ -52,12 +55,14 @@ def apply(w,config):
     mating=copy(w.mating)
     checked=Mating(evo,w.history.hz)
     for attr in ('minimum_mating_age_s','maturity_ticks','cooldown_seconds','cooldown',
-                 'mate_distance','willingness_pct','instinct_pct','scent_rate','scent_cost'):
+                 'mate_distance','willingness_pct','instinct_pct','scent_rate','scent_cost',
+                 'scent_lifetime_s','scent_compatibility','instinct_energy_low_pct','instinct_energy_full_pct',
+                 'instinct_oxygen_low_pct','instinct_oxygen_full_pct','instinct_fatigue_start',
+                 'instinct_fatigue_stop','instinct_injury_stop','injury_half_life_s'):
         setattr(mating,attr,getattr(checked,attr))
     if ('evolution','minimum_mating_age_s') in changes:
         young={o.uid for o in w.organisms if mating.immature(o,w.history.tick)}
         mating.puffs=[p for p in mating.puffs if p[1] not in young]
-        mating.bearing={}
     updates=dict(supply=supply,food_rate=food['regeneration_per_second'],max_food=food['max_count'],
                  sleep_rules=sleep_rules(config['brain']),meat_energy=food['meat_energy'],
                  meat_processing=food['meat_processing_pct']/100,carcass=rules(food),

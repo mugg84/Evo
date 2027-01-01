@@ -323,6 +323,7 @@ class FoodWeb:
             loss = sum(value for value,_ in hits)
             if w.perception.pain:
                 pop[b].pain = min(1.,pop[b].pain+loss)
+            pop[b].hurt += loss
             if loss>0 and w.rest:
                 w.rest.hurt(w,pop[b])
             h.health -= loss
