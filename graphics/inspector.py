@@ -127,6 +127,28 @@ class Inspector:
         if world.web:
             yield 'Carrion', 'Visible' if signals[start+6] else 'None'
             groups.append(('Carrion',slice(start+6,start+9)))
+        from simulation import redesign
+        base = world.extra_start
+        extra = signals[base:base+redesign.WIDTH]
+        yield 'Mates, threat & self', ''
+        yield 'Mate scent', f'{extra[redesign.SCENT]:.1%}'
+        if extra[redesign.SCENT]:
+            yield 'Scent fwd / left', f'{extra[redesign.SCENT_FORWARD]:+.2f} / {extra[redesign.SCENT_LEFT]:+.2f}'
+        yield 'Neighbour jaws', f'{extra[redesign.JAW]:.1%}' if world.web else 'Off [P]'
+        yield 'Neighbour armour', f'{extra[redesign.ARMOUR]:.1%}' if world.web else 'Off [P]'
+        if world.shelter:
+            yield 'Cover left / right', f'{extra[redesign.COVER_LEFT]:.0%} / {extra[redesign.COVER_RIGHT]:.0%}'
+        if world.respiration:
+            yield 'Oxygen trend', f'{extra[redesign.TREND]:+.3f}'
+            yield 'Own water uptake', f'{extra[redesign.AQUATIC]:.1%}'
+        if world.mobility:
+            yield 'Own swimming', f'{extra[redesign.SWIM]:.1%}'
+        for label, first, last in (('Mate scent input', redesign.SCENT, redesign.JAW),
+                                   ('Threat traits', redesign.JAW, redesign.COVER_LEFT),
+                                   ('Side cover', redesign.COVER_LEFT, redesign.TREND),
+                                   ('Oxygen trend', redesign.TREND, redesign.AQUATIC),
+                                   ('Own traits', redesign.AQUATIC, redesign.WIDTH)):
+            groups.append((label, slice(base+first, base+last)))
         turn, thrust, *attack = organism.brain.decide(signals)
         mate = int(bool(world.web))
         yield 'Brain outputs', ''
@@ -142,7 +164,7 @@ class Inspector:
         if organism.brain.feedback is not None:
             groups.append(('Recurrent', None))
         if world.respiration:
-            groups.append(('Oxygen', -1))
+            groups.append(('Oxygen', world.oxygen_input))
         for label, group in groups:
             yield label + ' effect', ''
             if label + ' effect' not in self.expanded:
@@ -254,6 +276,7 @@ class Inspector:
             brain = o.brain
             yield 'Brain', ''
             if 'Brain' in self.expanded:
+                yield 'Inputs', str(world.inputs)
                 yield 'Hidden neurons', str(len(brain.ids))
                 yield 'Upkeep / s', f'{len(brain.ids)*world.structure.cost:.4f}'
                 yield 'Recurrent', 'On' if brain.feedback is not None else 'Off [N]'

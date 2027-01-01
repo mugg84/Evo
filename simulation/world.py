@@ -2,13 +2,14 @@
 from simulation.landscape import Landscape
 from simulation.history import History
 from simulation import neighbours, accelerator
-from simulation import senses
+from simulation import senses, redesign
 from simulation.mating import Mating, add_decision
 from simulation.lineage import Lineage
 from simulation.mobility import Mobility
 from simulation.respiration import Respiration
 from simulation.thermal import Climate
 import math
+from itertools import chain
 from simulation.respiration import basal_factor, oxygen_delta, DEFAULTS as BREATHING
 import numpy as np
 
@@ -101,6 +102,9 @@ class Physiology:
         self.mouth_radius = np.array([o.body.reach if o.body else world.feeding_radius for o in pop])
         self.edible = (np.asarray([o.digestion for o in pop])>0 if world.diet else None)
         if world.web:
+            hunters=[world.web.records[o.uid] for o in pop]
+            self.jaw_trait=np.array([h.attack for h in hunters])
+            self.armour_trait=np.array([h.armour for h in hunters])
             cfg=world.carcass
             limit=cfg['tissue_limit']
             scale=cfg['mass_scaling'] and world.genetics
@@ -113,6 +117,7 @@ class Physiology:
         self.digestion = np.array([world.diet.cost(o.digestion) for o in pop]) if world.diet else 0.
         if world.mobility:
             self.swim = np.array([.8*(o.swim-.5) for o in pop])
+            self.swim_trait = np.array([o.swim for o in pop])
         if world.climate:
             self.optimum = np.array([o.thermal.optimum for o in pop])
             self.tolerance = np.array([o.thermal.tolerance for o in pop])
@@ -217,6 +222,7 @@ class World:
 
         # Keep initial positions and food independent of network size.
         self.diet = Diet(diet, settings["random_seed"]) if diet and diet["enabled"] else None
+        self.extra = 0  # Redesign block; appended once every older input exists.
         self.inputs = 1 + 3 * len(KINDS) if self.diet else 4
         if self.terrain:
             self.inputs += 3
@@ -328,6 +334,14 @@ class World:
             block = o.brain.hidden[self.sense_start+5:self.sense_start+11]
             block[:] = rng.normal(0.,.18,block.shape)
 
+        # Same starting-weight rule as the other sensory blocks, on its own stream.
+        self.add_inputs(self.inputs,redesign.WIDTH)
+        self.extra = redesign.WIDTH
+        rng = np.random.default_rng([seed,18001])
+        for o in self.organisms:
+            block = o.brain.hidden[self.extra_start:self.extra_start+redesign.WIDTH]
+            block[:] = rng.normal(0.,.18,block.shape)
+
     def inherit_smell(self,a,b):
         if not self.perception.smell:
             return 0.
@@ -358,7 +372,15 @@ class World:
 
     @property
     def vision_start(self):
-        return self.inputs-int(bool(self.respiration))-senses.WIDTH
+        return self.inputs-self.extra-int(bool(self.respiration))-senses.WIDTH
+
+    @property
+    def extra_start(self):
+        return self.inputs-self.extra
+
+    @property
+    def oxygen_input(self):
+        return self.extra_start-1
 
     @property
     def cover_input(self):
@@ -492,6 +514,7 @@ class World:
         if not self.terrain or self.respiration:
             return
         self.respiration = Respiration(self.genetics, seed)
+        index = self.extra_start  # Oxygen sits just before the redesign block.
         self.inputs += 1
         weights_rng = np.random.default_rng([seed, 74])
         for o in self.organisms:
@@ -499,7 +522,7 @@ class World:
             connection = np.zeros((1, weights.shape[1]))
             if fresh:
                 connection = weights_rng.normal(0, .5, connection.shape)
-            o.brain.hidden = np.vstack((weights[:-1], connection, weights[-1:]))
+            o.brain.hidden = np.vstack((weights[:index], connection, weights[index:]))
             o.aquatic = self.respiration.founder()
             self.lineage.records[o.uid].aquatic = o.aquatic
 
@@ -655,7 +678,7 @@ class World:
             terrain_start = 10 if self.diet else 4
             terrain_inputs = signals[:, terrain_start:terrain_start+3]
             if self.respiration:
-                signals[:, -1] = [o.oxygen for o in population]
+                signals[:, self.oxygen_input] = [o.oxygen for o in population]
             rows, cols = self.terrain.elevation.shape
             cell = ((y*self.terrain.y_scale).astype(np.intp) % rows,
                     (x*self.terrain.x_scale).astype(np.intp) % cols)
@@ -684,6 +707,8 @@ class World:
             signals[:,index] = self.shelter.strength[cell]
             ahead_cell = self.shelter.cell(x+.5*reach*c,y+.5*reach*s)
             signals[:,index+1] = self.shelter.strength[ahead_cell]
+        if self.extra:
+            self._redesign_inputs(signals, population, x, y, reach, c, s, frame)
         if self.rest:
             signals[:,self.rest_input] = [min(1.,o.fatigue) for o in population]
         if self.memory:
@@ -770,6 +795,30 @@ class World:
         signals[target, start+1] = (dy[winners]*c[target] - dx[winners]*s[target]) / r
         signals[target, start+2] = 1 - distance[winners] / r
         return signals
+
+    def _redesign_inputs(self, signals, population, x, y, reach, c, s, frame):
+        """Own state and side cover. Neighbour traits are written with the neighbour."""
+        block = signals[:, self.extra_start:self.extra_start+redesign.WIDTH]
+        silent = (0.,0.,0.)
+        scent = np.fromiter(chain.from_iterable(
+            [silent if o.sleeping else o.mate_scent for o in population]), float, 3*len(population))
+        strength, ux, uy = scent.reshape(-1,3).T
+        block[:, redesign.SCENT] = strength
+        block[:, redesign.SCENT_FORWARD] = strength*(ux*c+uy*s)
+        block[:, redesign.SCENT_LEFT] = strength*(uy*c-ux*s)
+        if self.shelter:
+            span = .5*reach*redesign.DIAGONAL
+            # Left (heading + 45 degrees) then right, in one lookup.
+            cell = self.shelter.cell(x+span*np.stack((c-s, c+s)), y+span*np.stack((s+c, s-c)))
+            block[:, redesign.COVER_LEFT:redesign.COVER_RIGHT+1] = self.shelter.strength[cell].T
+        traits = frame.traits if frame is not None else None
+        if self.respiration:
+            block[:, redesign.TREND] = [o.oxygen_trend for o in population]
+            block[:, redesign.AQUATIC] = (traits.uptake if traits else
+                                          [o.aquatic for o in population])
+        if self.mobility:
+            block[:, redesign.SWIM] = (traits.swim_trait if traits else
+                                       [o.swim for o in population])
 
     def _decisions(self, signals, *, advance=False):
         """Batch independent brains. Weights are fixed for life except input upgrades."""
@@ -900,10 +949,14 @@ class World:
         energy[energy < 1e-10] = 0.
         if self.respiration:
             rate = basal + traits.digestion + np.where(traits.speed != 0, thrust*movement, 0.)
-            oxygen = signals[:, -1] + oxygen_delta(extraction, rate, dt)
-            oxygen = np.clip(oxygen, 0., 1.).tolist()
+            previous = signals[:, self.oxygen_input]
+            oxygen = np.clip(previous + oxygen_delta(extraction, rate, dt), 0., 1.)
+            # Realised change per simulated second, read by the next tick's senses.
+            trend = np.clip(redesign.OXYGEN_GAIN*(oxygen-previous)/dt, -1., 1.).tolist()
+            oxygen = oxygen.tolist()
         else:
             oxygen = [1.] * len(pop)
+            trend = [0.] * len(pop)
 
         if self.perception.pain and self.web:
             decay = .5**(dt/.5)
@@ -915,8 +968,8 @@ class World:
         death = False
         width,height = self.width,self.height
         cos,sin,tau = math.cos,math.sin,math.tau
-        for organism, v, rotation, fuel, air, wet in zip(
-                pop, speed.tolist(), angular.tolist(), energy.tolist(), oxygen, frame.water.tolist()):
+        for organism, v, rotation, fuel, air, change, wet in zip(
+                pop, speed.tolist(), angular.tolist(), energy.tolist(), oxygen, trend, frame.water.tolist()):
             if wet:
                 self.lineage.records[organism.uid].wet += 1
             organism.heading = heading = (organism.heading + rotation*dt) % tau
@@ -927,6 +980,7 @@ class World:
             organism.y = (organism.y+step*t)%height
             organism.energy = fuel
             organism.oxygen = air
+            organism.oxygen_trend = change
             if organism.energy <= 0 or organism.oxygen <= 0:
                 death = True
                 if organism.oxygen <= 0 and (organism.energy > 0 or self.web):

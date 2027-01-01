@@ -1,6 +1,7 @@
 """Automatic pair formation and local, source-aware chemical signals."""
 import math
 import numpy as np
+from simulation import redesign
 from simulation.brain import Brain
 from simulation.organism import Organism
 from simulation.thermal import ThermalTraits
@@ -99,6 +100,7 @@ class Mating:
         self.maturity_ticks = math.ceil(self.minimum_mating_age_s*hz)
         self.cooldown = math.ceil(self.cooldown_seconds*hz)
         self.puffs = []
+        self.table = None  # (tick, puffs as an array), shared with sense_mates.
         self.bearing = {}
         self.births = 0
         self.blocked = 0
@@ -145,7 +147,9 @@ class Mating:
         # Samples arrive in time order. Look at fresh pulses first. Even
         # at distance zero, older pulses cannot exceed their decayed peak.
         from bisect import bisect_left
-        times,owner,px,py = np.asarray(self.puffs,dtype=float).T
+        table=np.asarray(self.puffs,dtype=float)
+        self.table=(tick,table)
+        times,owner,px,py = table.T
         initial=max(1.,self.mate_distance)**2
         age=(tick-times)/hz
         variance=initial+2*self.scent_diffusion*age
@@ -222,6 +226,88 @@ class Mating:
                 for m in k[np.r_[True,np.diff(i[k])!=0]]:
                     self.bearing[int(uid[i[m]])]=math.atan2(dy[m],dx[m])
 
+    def sense_mates(self,w):
+        """Brain input only; hardcoded steering keeps its own search in sample().
+
+        Every awake creature finds the strongest plume left by another creature
+        that is eligible and willing now. Draws no random numbers.
+        """
+        pop=w.organisms
+        for o in pop:
+            o.mate_scent=(0.,0.,0.)
+        peak=self.scent_rate*self.period/w.ticks_per_second*self.scent_sensitivity
+        if not self.puffs or not self.scent_range or peak<=redesign.SCENT_FLOOR:
+            return
+        sources=[o.uid for o in pop if self.willing(o) and eligible(w,o)]
+        receivers=[o for o in pop if not o.sleeping]
+        if not sources or not receivers:
+            return
+        tick,hz=w.history.tick,w.ticks_per_second
+        # sample() has usually just converted this same list; reuse its array.
+        table=self.table
+        if table is None or table[0]!=tick:
+            table=(tick,np.asarray(self.puffs,dtype=float))
+        rows=table[1]
+        rows=rows[np.isin(rows[:,1].astype(np.int64),np.array(sources,np.int64))]
+        if not len(rows):
+            return
+        times,owner,px,py=rows.T
+        initial=max(1.,self.mate_distance)**2
+        age=(tick-times)/hz
+        variance=initial+2*self.scent_diffusion*age
+        # Compare logarithms of strength over the detection floor. This avoids an
+        # exponential per pair. Single precision is ample for one brain input.
+        span_log=math.log(peak/redesign.SCENT_FLOOR)
+        top=(span_log+np.log(initial/variance)
+             -age*(math.log(2.)/self.scent_half_life)).astype(np.float32)
+        fall=(.5/variance).astype(np.float32)
+        owner=owner.astype(np.int32)
+        px,py=px.astype(np.float32),py.astype(np.float32)
+        x,y=np.array([(o.x,o.y) for o in receivers],np.float32).T
+        uid=np.array([o.uid for o in receivers],np.int32)
+        width,height=np.float32(w.width),np.float32(w.height)
+        reach=np.float32(self.scent_range**2)
+        best=np.zeros(len(receivers),np.float32)  # Zero is the detection floor.
+        pick=np.full(len(receivers),-1)
+        # Newest first; a receiver stops once no older pulse could be stronger.
+        end,span=len(rows),64
+        while end:
+            active=np.flatnonzero(best<top[end-1])
+            if not active.size:
+                break
+            start=max(0,end-span)
+            span=min(2*span,512)
+            # Wrapped distance. Signs are only needed for the winners, below.
+            dx=np.abs(px[start:end]-x[active,None])
+            np.minimum(dx,width-dx,out=dx)
+            dy=np.abs(py[start:end]-y[active,None])
+            np.minimum(dy,height-dy,out=dy)
+            dx*=dx
+            dy*=dy
+            dx+=dy
+            hidden=dx>reach
+            hidden|=owner[start:end]==uid[active,None]
+            dx*=fall[start:end]
+            score=np.subtract(top[start:end],dx,out=dx)
+            score[hidden]=0.
+            k=score.argmax(axis=1)
+            value=score[np.arange(active.size),k]
+            better=value>best[active]
+            i=active[better]
+            best[i]=value[better]
+            pick[i]=start+k[better]
+            end=start
+        found=np.flatnonzero(pick>=0)
+        dx=px[pick[found]]-x[found]
+        dy=py[pick[found]]-y[found]
+        dx-=width*np.rint(dx/width)
+        dy-=height*np.rint(dy/height)
+        length=np.maximum(np.hypot(dx,dy),1e-12)
+        level=np.minimum(1.,best[found]/span_log)
+        for i,v,ux,uy in zip(found.tolist(),level.tolist(),(dx/length).tolist(),
+                             (dy/length).tolist()):
+            receivers[i].mate_scent=(v,ux,uy)
+
     def steer(self,w,turn,thrust,energy,dt):
         tick=w.history.tick
         adult_before=tick-self.maturity_ticks
@@ -231,6 +317,7 @@ class Mating:
                  and o.energy >= (o.body.threshold if o.body else w.reproduction_threshold)]
         if (w.history.tick-1)%self.period==0:
             self.sample(w,[o for _,o in members])
+            self.sense_mates(w)
         if w.survey:
             w.survey.diag.total['scent']+=len(members)*self.scent_rate*self.scent_cost*dt
         weight=self.instinct_pct/100

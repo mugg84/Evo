@@ -1,7 +1,102 @@
 ﻿# Handover Log
 
 ## Current Focus
-- Audits A1-A6 complete (2026-12-31). Awaiting design decisions; no production code changed
+- Redesign Session 1 (branch `redesign-v2`, 2026-12-31): 10 new brain inputs implemented (106 -> 116). See the section below. Session 2 not started
+- Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Redesign Session 1: neural inputs
+
+### Brain inputs (default config, all features on)
+"fwd/left" are in the creature's own frame. An input is 0 when nothing is detected or its feature is off.
+
+| Index | Name | Range | Calculation |
+|---|---|---|---|
+| 0-2 | algae fwd, left, proximity | [-1,1], [-1,1], [0,1] | nearest visible item; offset / sight range; 1 - distance / range |
+| 3 | energy | [0,1] | energy / capacity |
+| 4-6 | fruit fwd, left, proximity | as algae | |
+| 7-9 | fungi fwd, left, proximity | as algae | |
+| 10 | water depth here | [0,1) | tanh(depth) |
+| 11 | rise ahead | (-1,1) | tanh(elevation at half sight range - here) |
+| 12 | water depth ahead | [0,1) | tanh(depth ahead) |
+| 13-18 | neighbour visible, fwd, left, size contrast, rel. velocity fwd, left | [0,1] or [-1,1] | nearest visible neighbour |
+| 19-21 | carrion visible, fwd, left | [0,1], [-1,1] | nearest visible remains |
+| 22 | light | [0,1] | day clock |
+| 23 | thermal | (-1,1) | tanh((local - optimum) / 10) |
+| 24-25 | cover here, cover ahead | [0,1] | shelter strength; ahead = half sight range |
+| 26 | sleep pressure | [0,1] | min(1, fatigue) |
+| 27-44 | sensory memory (18) | [-1,1] | algae, fruit, fungi, carrion, neighbour (strength, fwd, left), depth, thermal, cover; 2 s half-life |
+| 45 | pain | [0,1] | |
+| 46 | touch | 0/1 | |
+| 47-49 | vibration strength, fwd, left | [0,1], [-1,1] | strongest moving same-medium neighbour |
+| 50-52 | food scent strength, fwd, left | [0,1], [-1,1] | nearest same-medium item |
+| 53-55 | carrion scent strength, fwd, left | [0,1], [-1,1] | |
+| 56-104 | vision sectors, 7 x 7 | sectors left to right: algae, fruit, fungi, carrion, creature [0,1], size, motion [-1,1] | |
+| 105 | oxygen reserve | [0,1] | |
+| **106** | mate_scent_strength | [0,1] | strongest plume (from another creature that is eligible and willing now): ln(s/0.001) / ln(peak/0.001) |
+| **107** | mate_scent_forward | [-1,1] | strength x forward part of the direction to that plume |
+| **108** | mate_scent_left | [-1,1] | strength x left part |
+| **109** | neighbour_jaw | [0,1] | `attack` trait of the neighbour used by 13-18 |
+| **110** | neighbour_armour | [0,1] | `armour` trait of the same neighbour |
+| **111** | cover_left | [0,1] | cover at heading + 45 degrees, half sight range |
+| **112** | cover_right | [0,1] | cover at heading - 45 degrees, half sight range |
+| **113** | oxygen_trend | [-1,1] | clip(20 x realised oxygen change per simulated second) |
+| **114** | own_aquatic | [0,1] | stored trait |
+| **115** | own_swim | [0,1] | stored trait |
+
+Inputs 0-105 keep their names, order and ranges. Code: `simulation/redesign.py` (names, offsets, constants).
+
+### Calculation notes
+- Mate scent: all awake creatures receive it, whatever their own eligibility. Computed 4 times a second (same ticks as hardcoded scent) in `Mating.sense_mates`, so it can be up to about 0.25 s old. A creature that has just woken or been born reads 0 until the next sample. `peak` = scent_rate x sample period x sensitivity (106.7 with current settings). Hardcoded emission, steering and `bearing` are untouched
+- Eligible = awake, mature, off cooldown, energy at or above threshold, oxygen above 0. Willing = willingness at or above `willingness_pct`. No genetic-gap filter (approved)
+- Oxygen trend: from the last completed physiology update, so it lags one tick. Full scale = 0.05 of the reserve per second. Larger changes clip (a fully specialised creature reaches about 0.09/s). Reads 0 at a full tank even in a good medium
+- Threat: written where the neighbour is selected; targeting and combat unchanged
+- Cover: left/right terrain sampling did not exist before; 45 degrees is a design choice
+
+### Creature state and architecture
+- `Organism`: `oxygen_trend` (float, 0 for newborns) and `mate_scent` (strength, unit x, unit y in world axes). Fixed size, suitable for a later GPU move
+- `Physiology` cache: `jaw_trait`, `armour_trait`, `swim_trait`
+- Genome: no new genes. The new block is appended after oxygen; `World.extra_start` and `World.oxygen_input` give the positions. Enabling respiration mid-run inserts oxygen before the block
+- Starting weights: N(0, 0.18) from a separate stream (seed, 18001), so other founder weights are unchanged
+- Save version 35. Older saves are rejected (no backward compatibility). `audit_scripts` from A1-A6 that load old saves do not run on this branch
+- UI: inspector section "Mates, threat & self" with effect rows for the five new groups; "Brain" shows the input count
+
+### Weight count and mutation (18 hidden neurons; rates not rebalanced)
+| | Before | After |
+|---|---|---|
+| Inputs | 106 | 116 |
+| Weights and biases in the two matrices | 2021 | 2201 (+180, +8.9%) |
+| Expected mutated per birth at 5% | 101.1 | 110.1 (+9.0) |
+| Including 18 recurrent feedback weights | 102.0 | 111.0 |
+
+In general each hidden neuron adds 10 weights and 0.5 expected mutations per birth. Neuron upkeep is per neuron, so energy cost is unchanged.
+
+### Test results
+- `session1_tests.py`: all pass (layout; cover left/right; oxygen rising, falling, stable at 10/30/60/120 ticks/s; threat; mate scent eligibility, own scent, direction; scent search equals exhaustive search; own traits)
+- `session1_world.py`, fresh world 600 s: 260 births, all new inputs used and in range, mutation 5.0% (new rows 5.1%), save/reload identical and continues identically for 20 s, old save rejected, features off/on mid-run correct
+- `session1_compare.py regress`: with the new inputs cut out of the decision, the new code matches the pre-change code bit for bit over 1800-1890 ticks (feeding, movement, respiration, sleep, scent steering, predation: 1140 strikes, 260 kills). Births were blocked in these runs; birth code paths were not changed and are covered by the fresh-world check
+- Inspector rendered in the real app window: "Inputs 116", new section and effect rows match the brain's input values
+
+### Performance (CPU, no rendering or loading; median of 5 passes of 1800 ticks, runs alternated)
+`session1_compare.py bench <copy of commit cd54374>`; native x64 kernels.
+
+| Scenario | Before ms/tick | After ms/tick | Change | Population before / after |
+|---|---|---|---|---|
+| Fresh defaults (no adults yet) | 2.805 | 2.876 | +2.5% | 300 / 300 |
+| All adult, scent active, births blocked (worst case for scent) | 4.648 | 4.916 | +5.8% | 300 / 300 |
+| Natural run with births, after 240 s | 2.996 | 3.312 | +10.6% (+7.1% per creature) | 418 / 431 |
+
+- The first implementation measured +7.3%, +12.6% and +9.8%. Improved by reusing the hardcoded search's plume array, a single-precision search with no exponential per pair, and one vectorised cover lookup
+- New costs in the natural run: input writer 0.13 ms/tick, mate scent search 0.07 ms/tick, remainder mainly 10 more columns in the decision matrix product
+- Runs diverge behaviourally once new weights act, so the natural row is not like for like
+- Not done: a C kernel for the scent search and input writer (gcc is available) would need the DLL and .so rebuilt
+
+### Known limitations
+- Behaviour differs from before for the same seed (new random weights act at once); no evolution experiment has shown brains using the new inputs
+- Mate scent: up to 0.25 s old; single precision; with 97% of eligible creatures willing in the measured save, the willingness filter rarely changes anything
+- Oxygen trend clips for strongly specialised creatures and reads 0 at a full tank
+- Side cover, threat traits and trend are not held in sensory memory
+- `graphics/simulation/` is an unused older copy of the simulation code; not updated
+- `graphics/background.ogg` is unmodified (same blob on main, audit and redesign-v2; only the initial commit touched it)
 
 ## Investigated
 - Night-time feeding (2026-12-31): sensing, memory, brain, mate steering, movement, feeding and food supply

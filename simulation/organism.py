@@ -41,6 +41,8 @@ class Organism:
     night_rest: int = 0
     ready_tick: int = 0
     willingness: float | None = None
+    oxygen_trend: float = 0.  # Normalised change over the last physiology update.
+    mate_scent: tuple = (0.,0.,0.)  # Strength, then unit direction in world axes.
     @property
     def visual_scale(self):
         return self.body.genes.size if self.body else None

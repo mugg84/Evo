@@ -1,6 +1,6 @@
 """Nearest visible neighbour and soft contact on the periodic world."""
 import numpy as np
-from simulation import accelerator
+from simulation import accelerator, redesign
 
 INPUTS = 6
 
@@ -164,3 +164,12 @@ def observe(world, signals, x, y, reach, cosine, sine, selected, frame):
     speed = max(world.speed, 1.)
     signals[r, start+4] = np.tanh((dvx*cosine[r]+dvy*sine[r])/speed)
     signals[r, start+5] = np.tanh((dvy*cosine[r]-dvx*sine[r])/speed)
+    # Jaw strength and armour of that same neighbour.
+    if world.extra and getattr(world, 'web', None):
+        if traits:
+            jaw, armour = traits.jaw_trait[target], traits.armour_trait[target]
+        else:
+            hunters = [world.web.records[pop[i].uid] for i in target.tolist()]
+            jaw, armour = [h.attack for h in hunters], [h.armour for h in hunters]
+        signals[r, world.extra_start+redesign.JAW] = jaw
+        signals[r, world.extra_start+redesign.ARMOUR] = armour
