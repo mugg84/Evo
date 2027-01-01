@@ -1,6 +1,6 @@
 # GPU migration reference
 
-What a GPU rebuild must reproduce or deliberately change. Based on commit `b6cd7cc`. No GPU code exists in this
+What a GPU rebuild must reproduce or deliberately change. Based on Evolution 1.0-dev as of Session 5C. No GPU code exists in this
 repository. Read with [ARCHITECTURE.md](ARCHITECTURE.md) (tick order, state) and [MECHANICS.md](MECHANICS.md) (formulas).
 
 A separate prototype keeps its own specification (`EvoGPU`, outside this repository). It describes the older
@@ -96,7 +96,7 @@ stream: a fixed integer hash of observer uid, target uid and simulated second (`
 
 | Group | Why |
 |---|---|
-| Landscape, mobility, climate, shelter | Static grids; one cell lookup per creature serves them all |
+| Landscape, mobility, climate, shelter | Static grids; one cell lookup per creature serves them all. Sampled positions can lie outside the world: floor, then wrap |
 | Neighbour sensing, contact, vibration, vision, strike targets | One broad phase and one pair list |
 | Food and carcass sensing, smell, recognition, feeding | Feeding depends on what was sensed |
 | Metabolism, respiration, exhaustion, shelter | One energy rate drives oxygen demand |
@@ -112,7 +112,9 @@ live setting changes, brain weights except at birth and feature upgrades.
 - `audit_scripts/session1_tests.py`, `session2_tests.py`, `session3b_tests.py`, `session3c_tests.py`,
   `session4a_tests.py` set up states and check single mechanics. They are the most direct per-rule oracle.
 - `audit_scripts/session4b_checks.py` checks per-tick invariants across feature combinations.
-- Measured CPU tick times at 300 creatures are in HANDOVER.md, Session 4A.
+- Measured CPU tick times at 300 creatures are in HANDOVER.md, Session 5C (`audit_scripts/session5c_bench.py`). Reporting
+  and report analysis are CPU-side observation and need no GPU equivalent.
+- The identity checks against older commits in the `session3b/3c/4a` scripts differ since the Session 5C shelter fix.
 
 ## 8. Decisions to make before porting
 

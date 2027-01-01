@@ -1,12 +1,83 @@
 ﻿# Handover Log
 
 ## Current Focus
-- **Session 5B (reports and analyser): implemented, tested and committed locally, not pushed** (2027-01-01). Session 5C will be started in a fresh session. The request was cut off at "Move the analyser"
+- **Session 5C (corrections, report automation, validation): implemented, tested and committed locally, not pushed or tagged** (2027-01-01). Next: extended manual playtesting by the user; no further changes until they decide on refinements. Outstanding issues: ROADMAP.md
+- **Session 5B (reports and analyser): committed (`b1c8ba5`), not pushed**
 - **Session 5A (interface and usability): committed (`788b573`), not pushed**
 - **Session 4B (final validation and documentation of Evolution 1.0): done and committed locally, not pushed** (2027-01-01). Session 4A is committed as `b6cd7cc`, not pushed. No 1.0 tag yet.
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Session 5C: corrections, report automation and validation (2027-01-01, committed)
+
+### Changes
+- **Shelter wrap fix** (`simulation/rest.py`): `Shelter.cell` floors before wrapping. The only behaviour change: samples just past the west or south edge now read the far side
+- **Automatic summaries** (`graphics/report_analysis.py`, new; hooks in `experiment.py`): F3, extinction, stop, restart/load and close each produce `reports/NAME.md` beside `NAME.csv`, through the existing analyser in a separate below-normal-priority process. Details and error handling: `docs/REPORTING.md`
+- **Analyser:** `--auto CSV SUMMARY BYTES` mode; table cells without padding. Manual use and the `.bat` unchanged
+- **Version:** `version.py` = `1.0-dev`; window title, saves (`app_version`), presets, CSV, summaries, PNG report; `pyproject.toml` / `uv.lock` `1.0.0.dev0`. Save format stays 38
+- Docs updated; `ROADMAP.md` new
+
+### Decisions
+- Process, not thread: analysis would otherwise hold the interpreter lock during the simulation
+- Auto summary is `NAME.md` (same stem); the manual analyser still writes `NAME-summary.md`
+- A replaced or closed world that never ran is not summarised (`csv_auto` records the placeholder world behind the start-up Settings)
+- Closing while recording waits for the summary
+- Legacy code was not removed: nothing in this work needed it. Old preset import not fixed, as instructed
+
+### Validation
+| Check | Result |
+|---|---|
+| `session5c_tests.py [SHOTS]` (new: shelter edges and corners, analyser, job errors, save/preset/version, window workflow, real event loop) | 61 pass |
+| `session1_tests.py` / `session2_tests.py` / `session3b_tests.py` | 41 / 115 / 122 pass |
+| `session4b_checks.py combined midrun native live crash presets` | 42 pass |
+| `session5a_tests.py` | 228 pass |
+| `session1_world.py` (600 s) / `session2_world.py` (seed 42, 1200 s) | pass; save/reload identical |
+| `session3c_tests.py` (e023165) / `session4a_tests.py` (2eb35f0) / `session3b_compare.py regress` (d6efe03) | 24 of 25 / 72 of 73 / 0 of 3: **only the bit-for-bit comparisons with old code differ** |
+| The same three with only the old shelter lookup restored (scratch copy) | 25 / 73 / 3 pass |
+| 300 s run: recording off, on, on with 10 analyses | identical simulation state; identical CSV data with and without analyses |
+| 300 s run: old shelter lookup restored against `b1c8ba5` | identical state and CSV data (except the version column) |
+
+- The suite ran before the last edits to notice text, the never-ran guard and table padding; `session5c`, `session5a` and `session4b_checks.py live crash` were rerun after them
+- Real window: F3 was delivered as a window event inside the app's event loop, not pressed on a physical keyboard
+- `saves/`, `reports/`, `config.toml`, `factory.toml` are byte-identical before and after
+
+### Performance (`session5c_bench.py`, results in `audit_scripts/results_5c/`; 227 s of the 900 s limit, no failures)
+Seed 42, 300 creatures, no rendering, median of 3.
+
+| ms per tick | 1x | 4x | 9x |
+|---|---|---|---|
+| Natural (4A value) | 3.08 (3.08) | 2.53 (2.50) | 2.37 (2.34) |
+| All adult, scent active (4A value) | 3.97 (3.93) | 3.46 (3.43) | 3.35 (3.35) |
+
+| Reporting, 1x natural, recording on | Before 5B (`788b573`) | Now |
+|---|---|---|
+| ms per tick | 3.154 | 3.174 (+0.6%) |
+| One CSV snapshot | 2.6 ms | 10.8 ms (every 30 simulated s) |
+| Bytes per snapshot | 1,440 | 5,055 |
+
+| Report analysis (separate process) | |
+|---|---|
+| 7 KB CSV / 8.7 MB CSV, whole process | 0.10 s / 0.69 s |
+| Cost on the simulation thread | 1.8 ms to start, 3 microseconds per poll |
+| ms per tick while analysing the 8.7 MB CSV back to back | 3.135 against 3.070 alone (+2%) |
+
+- Rendering and world generation were not re-measured (unchanged apart from the window title)
+
+### Summary size (estimated at 3-4 characters per token; no tokenizer available)
+- Old-format long reports: 8.2-9.8 K characters, about 2.1-3.3 K tokens (previous analyser: 8.3-9.4 K characters, same CSVs)
+- Current-format 5 min run: 17.1 K characters, about 4.3-5.7 K tokens
+
+### Findings (not changed)
+- With `csv_auto` on, each launch still leaves a one-row CSV and preset for the world behind the start-up Settings (existing behaviour)
+- `graphics/presets.py` (unused copy) still says `17.0`
+- A CSV snapshot now takes about 11 ms on the simulation thread, a single slightly long frame every 30 simulated s
+- A notice with a long file path in the error is shortened in the middle; the full text is on the console
+
+### Still unresolved
+- The two silent benchmark child crashes (3B, and 4A run 29). No new evidence
+- Seed 42 decline under the 3B rules
+- The full list of outstanding issues and limitations is in `ROADMAP.md`
 
 ## Session 5B: reports and analyser (2027-01-01, committed)
 

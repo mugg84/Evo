@@ -1,6 +1,6 @@
 # Architecture
 
-Describes the code on `redesign-v2` at commit `b6cd7cc` (save version 38). Companion documents:
+Describes Evolution 1.0-dev on `redesign-v2` as of Session 5C (save version 38). Companion documents:
 
 - [MECHANICS.md](MECHANICS.md): biology, environment, senses and brain, with formulas
 - [GPU_REFERENCE.md](GPU_REFERENCE.md): order dependence, random streams and other points for a GPU rebuild
@@ -22,6 +22,7 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | `configuration.py` | Loads `config.toml` over `factory.toml` and module defaults; "Save as default" |
 | `config.toml` / `factory.toml` | Saved user defaults / factory settings |
 | `presets.py` | Export of settings to `reports/*.toml`; import from TOML or a CSV's `settings_json` |
+| `version.py` | The version identifier (`1.0-dev`) |
 | `crashlog.py` | Unhandled errors and native faults to `crash.log` |
 | `profile_evolution.py` | Headless timing of a saved world (`Profile Evolution.bat`) |
 | `demo_phase2.py` | Standalone graphics demo. Not part of the application |
@@ -61,7 +62,8 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 
 | Module | Responsibility |
 |---|---|
-| `experiment.py` | Window subclass: extinction handling, live edits, F3 report and F4 sound with their sidebar buttons |
+| `experiment.py` | Window subclass: extinction handling, live edits, F3 report and F4 sound with their sidebar buttons, report summaries |
+| `report_analysis.py` | Runs the CSV analyser on finished reports in a separate process ([REPORTING.md](REPORTING.md)) |
 | `renderer.py` | Main window: tick scheduling, drawing, sidebar, keys, camera |
 | `screen.py` | Fits the window above the taskbar |
 | `help.py` | F1 controls guide |
@@ -240,7 +242,7 @@ Saves are `saves/*.evo`: a ZIP archive, written to a temporary file and renamed,
 | `state.json` (deflate) | Everything else except dead relatives |
 | `lives/N` | Dead lineage records in pages of 128: `uint32` ids, then zlib JSON |
 
-`state.json` keys: `version`, `config`, `speed`, `day_start`, `season_start`, `shelter`, `rest` (history and
+`state.json` keys: `version` (save format, 38), `app_version` (informational, not checked on load), `config`, `speed`, `day_start`, `season_start`, `shelter`, `rest` (history and
 per-creature sleep state), `memory`, `recurrence` (per creature `uid`, feedback, state), `survey`, `mating`
 (births, blocked, checks, willingness, ready ticks, scent pulses), `next_neuron_id`, `predation` (hunter records,
 carcasses, totals, trends), `lineage`, `rng` (state of every stream), `recognition`, `food_credit`, `food`,
@@ -260,4 +262,7 @@ Not stored, and regenerated from `config`: terrain, shelter, temperature and mob
 - Settings presets are a separate format. A preset imports only if its keys match the current settings, apart from
   a few that are filled in (recording options, minimum mating age, respiratory swing, fin saving, metabolism and sense
   keys). Presets exported before Session 4A are rejected with "Settings keys differ from this build".
-- `presets.VERSION` is `17.6` and is written to presets and CSV rows. Nothing in the code says "1.0".
+- The version identifier is `version.VERSION`, now `1.0-dev`: a development build of Evolution 1.0. The final release
+  drops `-dev`, on explicit approval only. It appears in the window title, saves (`app_version`), preset headers, CSV rows
+  (`simulation_version`), Markdown summaries, the PNG report and the CPU profile. `pyproject.toml` and `uv.lock` use the
+  equivalent `1.0.0.dev0`. The save format number (38) is separate.

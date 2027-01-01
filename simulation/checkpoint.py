@@ -22,6 +22,7 @@ from simulation.diet import Digestion, KINDS
 from simulation.food import Food
 from simulation.genetics import Genes, SHAPE_DEFAULTS, LOCOMOTION
 from simulation.organism import Organism
+from version import VERSION
 
 DIRECTORY = Path(__file__).resolve().parents[1] / "saves"
 
@@ -117,7 +118,8 @@ def save(world, config, speed, title=None, automatic=False):
                         if not np.isfinite(weights).all():
                             raise ValueError('Non-finite brain weights')
                         stream.write(np.asarray(weights,dtype='<f8').tobytes())
-            state = json.dumps(snapshot(world, config, speed, binary=True), allow_nan=False, separators=(",", ":"))
+            # Informational only; "version" above is the save format number.
+            state = json.dumps(dict(snapshot(world, config, speed, binary=True), app_version=VERSION), allow_nan=False, separators=(",", ":"))
             file.writestr("state.json", state, compress_type=zipfile.ZIP_DEFLATED, compresslevel=2)
             world.lineage.archive.write(file)
         # Publish only a complete file. Never replace a previous run.

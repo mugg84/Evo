@@ -1,10 +1,63 @@
 # CSV reports and the analyser
 
 The CSV exporter is `simulation/species.py` with `diagnostics.py`, `habitat_report.py` and `report_metrics.py`. The
-analyser is `tools/Evolution-CSV-Analyser/`. Reports are written to the git-ignored `reports/` folder. Drop a CSV on
-`Analyse Evolution.bat`; the summary is saved beside it as `NAME-summary.md`.
+analyser is `tools/Evolution-CSV-Analyser/`. Reports are written to the git-ignored `reports/` folder.
 
-Reporting only reads the simulation. It draws no random numbers and changes no decision.
+Reporting and analysis only read the simulation. They draw no random numbers and change no decision.
+
+## Automatic summaries
+
+The game runs the analyser itself on each finished report:
+
+| When | CSV |
+|---|---|
+| F3 or the Report button | written or extended now |
+| Extinction | closed by the game |
+| Stop CSV (Species tab) | the recording just stopped |
+| Restart, load or a changed trait set while recording | the abandoned recording, if its world had run |
+| Closing the window while recording | the recording, if its world had run; the window waits for the summary |
+
+Periodic rows (`csv_interval`) do not start an analysis.
+
+**Files**, all in `reports/`:
+
+| File | Content |
+|---|---|
+| `NAME.csv` | the report |
+| `NAME.md` | its summary, rewritten by each later report of the same recording |
+| `NAME.toml` | settings preset, written when the recording starts |
+| `NAME-tick-N.png` or `NAME.png` | F3 or extinction picture |
+
+A `NAME.md` that the running game did not write is left alone; the summary is then `NAME-2.md`.
+
+**Process.** `graphics/report_analysis.py` starts `analyse_evolution.py --auto CSV SUMMARY BYTES` in a separate,
+below-normal-priority process, one at a time. `BYTES` is the file size when the report was requested, so a recording
+that is still growing is never read half-way through a row. The summary is written to a temporary file and renamed.
+
+**Messages.** The notice bar (and the extinction screen) says `CSV and summary saved` when both exist.
+
+**Errors.** On failure (bad data, missing analyser, process cannot start, over 120 s) the notice says
+`Summary failed, CSV kept` with the reason, and the full error goes to the console. The CSV is not touched, and an
+earlier summary of the same CSV stays, now older than the CSV. To retry, press F3 again, or use the manual analyser.
+A crash or a killed process leaves the CSV without a summary; analyse it manually.
+
+**Manual use** is unchanged: drop a CSV on `Analyse Evolution.bat`, or double-click it to pick files. It saves
+`NAME-summary.md` and never replaces an earlier one.
+
+## Summary size
+
+Tokens are estimated at 3 to 4 characters each. No tokenizer was available, so treat them as rough.
+
+| Report | CSV | Summary | Est. tokens | Previous analyser |
+|---|---|---|---|---|
+| F3 snapshot, before 5B columns | 9 KB | 8,839 chars | 2,200-2,900 | none kept |
+| 48 min run, before 5B columns | 5.9 MB | 9,767 chars | 2,400-3,300 | 9,396 chars |
+| Another long run, before 5B columns | 2.7 MB | 8,223 chars | 2,100-2,700 | 8,319 chars |
+| 5 min run, current columns | 217 KB | 17,088 chars | 4,300-5,700 | not comparable |
+
+The "previous analyser" figures are summaries it had already written for the same CSVs. The current columns add the
+parent and killed, correlation, population, diet and habitat tables, which is most of the difference in the last row.
+Table cells are written without padding (`|a|b|`), which cut that summary from 19,090 characters with no loss of content.
 
 ## Rows
 
@@ -69,7 +122,8 @@ The parent and killed sums are the only additions updated between snapshots (onc
   deaths; no births in the last sixth; a food type absent in a quarter of snapshots.
 - A parent difference includes survival to adulthood and anything inherited together with the trait.
 - Correlations use survivors, and relatives are not independent.
-- Older CSV files still work; sections that need new columns are left out.
+- CSV files without the newer columns still analyse, with those sections left out. Compatibility with older reports is
+  not a requirement.
 
 ## Limits
 

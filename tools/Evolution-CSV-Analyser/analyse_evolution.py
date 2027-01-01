@@ -1,5 +1,6 @@
 """Offline Evolution CSV analyser. Standard library only, Python 3.9+."""
 import csv
+import io
 import json
 import math
 import sys
@@ -53,7 +54,7 @@ def trait_name(key):
 def flatten(config):
     return {f'{s}.{k}':v for s,d in config.items() if isinstance(d,dict) for k,v in d.items()}
 
-def read_run(path):
+def read_run(path,limit=None):
     worlds,groups,events=[],[],Counter()
     cohorts=[]
     config,changes,warnings={},[],Counter()
@@ -72,7 +73,11 @@ def read_run(path):
             if math.isfinite(value): r[k]=value
         r['largest']=max(g['alive'] for g in groups)
         r['complete']=1
-    with path.open(encoding='utf-8-sig',newline='') as f:
+    # A limit reads only the bytes that existed when the report was requested,
+    # so a recording that is still growing cannot hand over half a snapshot.
+    with path.open('rb') as raw_file:
+        data=raw_file.read(-1 if limit is None else limit)
+    with io.StringIO(data.decode('utf-8-sig'),newline='') as f:
         reader=csv.DictReader(f,strict=True)
         if not {'record','seconds','alive'}<=set(reader.fieldnames or []):
             raise ValueError('Expected an Evolution CSV with record, seconds and alive columns.')
@@ -293,8 +298,8 @@ def highlights(rows,groups,cohorts,resets,add,section):
     for measured,reading in found[:12]:
         add('- '+measured+(' *Reading: '+reading+'*' if reading else ''))
 
-def analyse(path):
-    rows,groups,events,cfg,changes,warnings,version,baseline,cohorts=read_run(path)
+def analyse(path,limit=None):
+    rows,groups,events,cfg,changes,warnings,version,baseline,cohorts=read_run(path,limit)
     a,b=rows[0],rows[-1]
     counters=set(COSTS+GAINS+CAUSES+'births deaths kills matings strikes blocked mixed_births meat_meals algae_eaten fruit_eaten fungi_eaten own_kill_energy scavenged_energy no_willing_ticks one_willing_ticks multiple_willing_ticks no_encounter_ticks all_blocked_ticks offspring_transfer reserve_at_death unpaid_cost diagnostic_deaths oxygen_land oxygen_water'.split())
     counters.update(STEER+['sleep_end_'+k for k in WAKES]+
@@ -321,9 +326,10 @@ def analyse(path):
     def section(name): add('\n## '+name+'\n')
     def table(headers,lines):
         if not out[-1].endswith("\n"): add("")
-        add('| '+' | '.join(headers)+' |')
-        add('|'+'---|'*len(headers))
-        for line in lines: add('| '+' | '.join(line)+' |')
+        # No padding inside cells: it renders the same and costs tokens in every cell.
+        add('|'+'|'.join(headers)+'|')
+        add('|'+'-|'*len(headers))
+        for line in lines: add('|'+'|'.join(line)+'|')
     lo=min(rows,key=lambda r:r['alive'])
     hi=max(rows,key=lambda r:r['alive'])
     pops=series('alive')
@@ -519,8 +525,22 @@ def analyse(path):
     for msg,n in list(warnings.items())[:8]: add(f'- {msg} ({n})')
     return '\n'.join(out)+'\n'
 
+def automatic(source,dest,limit):
+    """The game's own call: one CSV, one named summary, published only when complete."""
+    try:
+        report=analyse(Path(source),int(limit))
+        temp=Path(dest+'.tmp')
+        temp.write_text(report,encoding='utf-8')
+        temp.replace(dest)
+    except Exception as exc:
+        print(f'{type(exc).__name__}: {exc}',file=sys.stderr)
+        return 1
+    return 0
+
 def main():
     args=sys.argv[1:]
+    if args[:1]==['--auto']:
+        return automatic(*args[1:])
     if not args:
         from tkinter import Tk, filedialog
         root=Tk()

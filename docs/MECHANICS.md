@@ -281,6 +281,9 @@ A fixed cover field, 0-1, from its own noise (seeded from `terrain.seed`). Calle
 
 It does not reduce damage, block movement or change temperature.
 
+Every lookup (`Shelter.cell`) floors the position and then wraps it, as the terrain lookup does, so look-ahead and side
+samples past any edge or corner read the opposite side of the world.
+
 ## 11. Sleep and fatigue
 
 **Sleep is chosen by the brain** (sleep output mapped to 0-1), with these rules:
@@ -430,7 +433,5 @@ no sampled pair in Session 3A.
 
 ### Small quirks in the code (left unchanged)
 
-- Terrain lookups mostly floor coordinates, but `Shelter.cell` truncates toward zero. A look-ahead or side sample
-  just outside the west or south edge (within one cell) reads column or row 0 instead of the opposite edge.
 - The initial food count (500) is above the regeneration cap (300) in the saved defaults, so nothing regenerates
   until more than 200 items have been eaten.

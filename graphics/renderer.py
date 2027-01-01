@@ -12,6 +12,7 @@ from graphics.inspector import Inspector
 from graphics import screen
 from graphics.saves import SaveBrowser, SaveName, Hourly
 from simulation import checkpoint
+from version import VERSION
 
 from simulation.species import Survey, schema
 from graphics.statistics import Statistics
@@ -83,7 +84,7 @@ class EvolutionWindow(arcade.Window):
         scale = pyglet.display.get_display().get_default_screen().get_scale()
         (width, height), position = screen.place(world.width + self.PANEL, world.height,
                                                  screen.work_area(), screen.frame_margins(), scale)
-        super().__init__(width, height, "Evolution", draw_rate=interval, update_rate=interval)
+        super().__init__(width, height, f"Evolution {VERSION}", draw_rate=interval, update_rate=interval)
         self.set_location(*position)
         self.help_open = False
         self.help = Help()
@@ -205,7 +206,7 @@ class EvolutionWindow(arcade.Window):
         self.sample_ticks = self.elapsed_ticks
         self.actual_speed = None
         state = "Settings - " if self.editor else ("Paused - " if self.paused else "")
-        self.set_caption(f"Evolution - {state}Target {self.speed:g}x")
+        self.set_caption(f"Evolution {VERSION} - {state}Target {self.speed:g}x")
 
     def _reset_world_state(self, world: World) -> None:
         self.stats.charts.clear()

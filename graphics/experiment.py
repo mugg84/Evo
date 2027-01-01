@@ -6,6 +6,7 @@ import traceback
 import arcade
 from graphics.renderer import EvolutionWindow, MODIFIERS, ARROWS, phenotype_colour
 from graphics.field_report import duration, sheet
+from graphics.report_analysis import ReportAnalysis
 from graphics.visuals import THEME
 from simulation import species
 
@@ -29,6 +30,8 @@ class ExperimentWindow(EvolutionWindow):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.alert=not PREFERENCE.exists()
+        self.analysis=ReportAnalysis()
+        self._recording=None  # (survey, CSV path, world, its first tick) seen on the last frame.
         panel=self.width-self.PANEL
         self.report_button=(panel+18,46,94,28)
         self.sound_button=(panel+118,46,94,28)
@@ -58,6 +61,49 @@ class ExperimentWindow(EvolutionWindow):
         except OSError:
             message+=' (this session only)'
         self.notify(message)
+
+    def _watch_recording(self):
+        """Summarise a recording that ended: stopped, restarted, loaded over or failed."""
+        w=self.world
+        survey=w.survey
+        first=w.history.tick
+        if self._recording:
+            old,path,world,began=self._recording
+            if survey is old and survey.path==path:
+                return
+            # A replaced world that never ran (the one behind the start-up Settings) is not a report.
+            if path and (survey is old or world.history.tick!=began):
+                self.analysis.request(path,quiet=True)
+        self._recording=survey,survey.path,w,first
+
+    def _collect_analysis(self):
+        for result in self.analysis.poll():
+            if result.error:
+                error=result.error if len(result.error)<=48 else result.error[:12]+' ... '+result.error[-31:]
+                message='Summary failed, CSV kept - '+error
+            else:
+                message=f'CSV and summary saved: reports/{result.source.stem} (.csv, .md)'
+                if result.summary.stem!=result.source.stem:
+                    message=f'CSV and summary saved: reports/{result.summary.name}'
+            message+=result.note
+            if self.ended and result.source==self.world.survey.last_csv:
+                self.report_status=message
+            elif self.paused:
+                message+='   /   Space resumes'
+            self.notify(message)
+            if result.error:
+                self.notice_until+=6
+
+    def close(self):
+        # The simulation is over here, so waiting for the summaries costs nothing.
+        analysis,self.analysis=getattr(self,'analysis',None),None
+        if analysis:
+            path=self.world.survey.path
+            seen=self._recording
+            if path and not (seen and seen[1]==path and self.world.history.tick==seen[3]):
+                analysis.request(path,quiet=True)
+            analysis.flush()
+        super().close()
 
     def report(self):
         if self.ended:
@@ -110,6 +156,7 @@ class ExperimentWindow(EvolutionWindow):
         elif not survey.last_csv and not survey.error:
             survey.finish_recording(w)
         source=survey.last_csv
+        note=''
         try:
             if source is None:
                 raise OSError(survey.error or 'CSV unavailable')
@@ -120,10 +167,14 @@ class ExperimentWindow(EvolutionWindow):
             temp=png.with_suffix('.png.tmp')
             art.save(temp,format='PNG')
             temp.replace(png)
-            return 'CSV and PNG saved in reports'
+            message='CSV and PNG saved in reports'
         except Exception as exc:
             traceback.print_exc()
-            return ('CSV saved. PNG failed' if source else 'Report failed')+' - '+str(exc)[:38]
+            message=('CSV saved. PNG failed' if source else 'Report failed')+' - '+str(exc)[:38]
+            note='   (PNG failed)'
+        if source and self.analysis:
+            self.analysis.request(source,note)
+        return message
 
     def _end(self):
         self.ended=True
@@ -144,6 +195,9 @@ class ExperimentWindow(EvolutionWindow):
             self.notify('Extinct at '+duration(self.world.history.tick/self.world.history.hz)+'   /   '+self.report_status)
 
     def on_update(self,delta_time):
+        if self.analysis:
+            self._watch_recording()
+            self._collect_analysis()
         if self.ended: return
         if self.world.organisms:
             super().on_update(delta_time)

@@ -1,0 +1,371 @@
+[
+ {
+  "name": "recording",
+  "tree": "before 5B",
+  "result": {
+   "ms": 3.162346611109873,
+   "alive": 300,
+   "snapshot_ms": 2.64239999523852,
+   "snapshot_bytes": 1440
+  }
+ },
+ {
+  "name": "recording",
+  "tree": "now",
+  "result": {
+   "ms": 3.1862112222168233,
+   "alive": 300,
+   "snapshot_ms": 10.935400001471862,
+   "snapshot_bytes": 5055
+  }
+ },
+ {
+  "name": "recording",
+  "tree": "before 5B",
+  "result": {
+   "ms": 3.15422388889096,
+   "alive": 300,
+   "snapshot_ms": 2.6249500006088056,
+   "snapshot_bytes": 1440
+  }
+ },
+ {
+  "name": "recording",
+  "tree": "now",
+  "result": {
+   "ms": 3.171708000000864,
+   "alive": 300,
+   "snapshot_ms": 10.757849995570723,
+   "snapshot_bytes": 5055
+  }
+ },
+ {
+  "name": "recording",
+  "tree": "before 5B",
+  "result": {
+   "ms": 3.1528542222157636,
+   "alive": 300,
+   "snapshot_ms": 2.6357499955338426,
+   "snapshot_bytes": 1440
+  }
+ },
+ {
+  "name": "recording",
+  "tree": "now",
+  "result": {
+   "ms": 3.1740937222235113,
+   "alive": 300,
+   "snapshot_ms": 10.730349997174926,
+   "snapshot_bytes": 5055
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "natural",
+  "result": {
+   "ms": 3.0673227777798378,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.9638422222277665,
+   "alive": 300,
+   "food": 300,
+   "pulses": 1753
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 1,
+  "scenario": "natural",
+  "result": {
+   "ms": 2.533724722218014,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 1,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.4488413333343084,
+   "alive": 300,
+   "food": 327,
+   "pulses": 1712
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 2,
+  "scenario": "natural",
+  "result": {
+   "ms": 2.369595722225818,
+   "alive": 300,
+   "food": 353,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 2,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.3429333888893273,
+   "alive": 300,
+   "food": 393,
+   "pulses": 1735
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "natural",
+  "result": {
+   "ms": 3.0777738888880575,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.9688821666722003,
+   "alive": 300,
+   "food": 300,
+   "pulses": 1753
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 1,
+  "scenario": "natural",
+  "result": {
+   "ms": 2.5253679999958774,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 1,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.4621490000022783,
+   "alive": 300,
+   "food": 327,
+   "pulses": 1712
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 2,
+  "scenario": "natural",
+  "result": {
+   "ms": 2.3500425000060607,
+   "alive": 300,
+   "food": 353,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 2,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.346342944447921,
+   "alive": 300,
+   "food": 393,
+   "pulses": 1735
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "natural",
+  "result": {
+   "ms": 3.0751891666619082,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.972330277780808,
+   "alive": 300,
+   "food": 300,
+   "pulses": 1753
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 1,
+  "scenario": "natural",
+  "result": {
+   "ms": 2.5150401111103644,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 1,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.4691196111089084,
+   "alive": 300,
+   "food": 327,
+   "pulses": 1712
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 2,
+  "scenario": "natural",
+  "result": {
+   "ms": 2.3826808333332234,
+   "alive": 300,
+   "food": 353,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 2,
+  "scenario": "scent",
+  "result": {
+   "ms": 3.3421889999994567,
+   "alive": 300,
+   "food": 393,
+   "pulses": 1735
+  }
+ },
+ {
+  "name": "analysis",
+  "size": "small",
+  "csv_bytes": 7414,
+  "result": {
+   "seconds": 0.09787430000142194
+  }
+ },
+ {
+  "name": "analysis",
+  "size": "small",
+  "csv_bytes": 7414,
+  "result": {
+   "seconds": 0.09535830000822898
+  }
+ },
+ {
+  "name": "analysis",
+  "size": "small",
+  "csv_bytes": 7414,
+  "result": {
+   "seconds": 0.09143659999244846
+  }
+ },
+ {
+  "name": "analysis",
+  "size": "large",
+  "csv_bytes": 8729585,
+  "result": {
+   "seconds": 0.693544000008842
+  }
+ },
+ {
+  "name": "analysis",
+  "size": "large",
+  "csv_bytes": 8729585,
+  "result": {
+   "seconds": 0.6879435000009835
+  }
+ },
+ {
+  "name": "analysis",
+  "size": "large",
+  "csv_bytes": 8729585,
+  "result": {
+   "seconds": 0.6855426000111038
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "alone",
+  "result": {
+   "ms": 3.0623735555531715,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "concurrent",
+  "result": {
+   "ms": 3.1500020555540686,
+   "analyses": 7,
+   "launch_ms": 1.78905000211671,
+   "poll_us": 3.2999960239976645,
+   "alive": 300
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "alone",
+  "result": {
+   "ms": 3.0744053888904292,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "concurrent",
+  "result": {
+   "ms": 3.131456833329543,
+   "analyses": 7,
+   "launch_ms": 1.8108500007656403,
+   "poll_us": 3.1999952625483274,
+   "alive": 300
+  }
+ },
+ {
+  "name": "ticks",
+  "size": 0,
+  "scenario": "alone",
+  "result": {
+   "ms": 3.069675888885589,
+   "alive": 300,
+   "food": 300,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "concurrent",
+  "result": {
+   "ms": 3.1354338333363154,
+   "analyses": 7,
+   "launch_ms": 1.839049997215625,
+   "poll_us": 3.1999952625483274,
+   "alive": 300
+  }
+ }
+]

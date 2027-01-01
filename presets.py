@@ -4,8 +4,8 @@ from datetime import datetime
 import json
 from pathlib import Path
 import tomllib
+from version import VERSION
 
-VERSION='17.6'
 ROOT=Path(__file__).resolve().parent/'reports'
 
 

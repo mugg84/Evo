@@ -6,6 +6,7 @@ from simulation.archive import PAGE
 from simulation.genetics import Genes
 from simulation.lineage import Life
 from simulation.predation import Hunter
+from version import VERSION
 from graphics import visuals
 
 BG='#08141e'
@@ -93,7 +94,7 @@ def sheet(world,colour):
         d.rounded_rectangle((x,y,x+w,y+height),18,CARD,LINE,2)
     s=world.survey
     extinct=not world.organisms
-    text(60,55,'EVOLUTION    /    17.6                                      EXPERIMENT REPORT',19,MINT,True)
+    text(60,55,f'EVOLUTION    /    {VERSION:<40}EXPERIMENT REPORT',19,MINT,True)
     text(60,119,'Population extinct' if extinct else 'Population snapshot',54,INK,True)
     text(1540,70,duration(elapsed),46,GOLD,True,'rm')
     text(1540,122,'SIMULATED DURATION',17,DIM,True,'rm')

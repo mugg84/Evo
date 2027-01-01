@@ -67,9 +67,11 @@ class Shelter:
         self.sx,self.sy = terrain.x_scale,terrain.y_scale
 
     def cell(self,x,y):
+        # Floor before wrapping, as Landscape.lookup does. Truncating toward zero made
+        # samples just past the west or south edge read the near edge.
         rows,cols = self.strength.shape
-        return (np.asarray(y*self.sy,dtype=np.intp)%rows,
-                np.asarray(x*self.sx,dtype=np.intp)%cols)
+        return (np.floor(np.asarray(y)*self.sy).astype(np.intp)%rows,
+                np.floor(np.asarray(x)*self.sx).astype(np.intp)%cols)
 
     def describe(self,o):
         cell = self.cell(o.x,o.y)

@@ -2,6 +2,8 @@
 
 Generated from the code at commit `b6cd7cc` by reading `configuration.load()`, `graphics/settings.py` (labels and
 upper bounds) and `simulation/interventions.fields()` (live-editable keys, for a world with every feature on).
+Sessions 5A to 5C changed no setting. Report summaries need none: every finished report gets one
+([REPORTING.md](REPORTING.md)); `csv_auto` and `csv_interval` only control CSV recording.
 
 - **Saved** is the effective value from `config.toml` at this commit, including module defaults for missing keys. "Save as default" in the app rewrites it, so it can differ on another machine.
 - **Factory** is the effective value from `factory.toml` plus module defaults.
