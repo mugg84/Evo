@@ -1,5 +1,6 @@
 """Start Evolution using the configuration beside this file."""
 import configuration
+import crashlog
 
 from graphics.experiment import ExperimentWindow as EvolutionWindow
 from simulation.world import World
@@ -17,4 +18,5 @@ def main():
 
 
 if __name__ == "__main__":
+    crashlog.install()
     main()

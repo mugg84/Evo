@@ -1,0 +1,31 @@
+1/36 natural size 0 done at 7s
+2/36 natural size 1 done at 14s
+3/36 natural size 2 done at 20s
+4/36 natural size 0 done at 28s
+5/36 natural size 1 done at 34s
+6/36 natural size 2 done at 41s
+7/36 natural size 0 done at 48s
+8/36 natural size 1 done at 54s
+9/36 natural size 2 done at 61s
+10/36 scent size 0 done at 69s
+11/36 scent size 1 done at 77s
+12/36 scent size 2 done at 85s
+13/36 scent size 0 done at 93s
+14/36 scent size 1 done at 101s
+15/36 scent size 2 done at 108s
+16/36 scent size 0 done at 117s
+17/36 scent size 1 done at 124s
+18/36 scent size 2 done at 132s
+19/36 parts_natural size 0 done at 140s
+20/36 parts_natural size 1 done at 146s
+21/36 parts_natural size 2 done at 153s
+22/36 parts_scent size 0 done at 161s
+23/36 parts_scent size 1 done at 169s
+24/36 parts_scent size 2 done at 177s
+25/36 generation size 0 done at 178s
+26/36 generation size 1 done at 179s
+27/36 generation size 2 done at 182s
+28/36 generation size 0 done at 183s
+FAILED generation ['generation', 1]
+
+28/36 runs in 184s

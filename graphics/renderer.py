@@ -5,6 +5,7 @@ from time import perf_counter
 
 import arcade
 import zlib
+from pyglet.window.key import KeyStateHandler
 
 from graphics.landscape import terrain_image, shelter_image, heat_image, TEMPERATURES, HEAT_COLORS
 from graphics.inspector import Inspector
@@ -54,6 +55,8 @@ class EvolutionWindow(arcade.Window):
     ORGANISM_SPRITE_SCALE = 0.34
     NUCLEUS_SPRITE_SCALE = 0.24
     NUCLEUS_FORWARD_OFFSET = 2.6
+    PAN_SPEED = 600  # Screen pixels per second with Shift + arrows.
+    CULL_MARGIN = 64  # World units; wider than any creature or food sprite.
 
     def __init__(self, create_world: Callable[[dict], World], config: dict):
         self.run_config = config
@@ -63,9 +66,10 @@ class EvolutionWindow(arcade.Window):
         if not 0.25 <= speed <= 40:
             raise ValueError("Set simulation_speed in config.toml between 0.25 and 40.")
         interval = 1.0 / max_fps
+        screen_width, screen_height = arcade.get_display_size()
         super().__init__(
-            world.width + self.PANEL,
-            max(480, world.height),
+            min(max(1200, world.width + self.PANEL), screen_width - 40),
+            min(max(720, world.height), screen_height - 80),
             "Evolution",
             draw_rate=interval,
             update_rate=interval,
@@ -90,14 +94,12 @@ class EvolutionWindow(arcade.Window):
         # Cameras (full-window Camera2D avoids HiDPI scissor/viewport scaling mismatches)
         self.world_camera = arcade.Camera2D()
         self.ui_camera = arcade.Camera2D()
-        self.camera_ctrl = WorldCameraController(
-            world.width,
-            world.height,
-            self.width,
-            self.height,
-            self.PANEL,
-        )
+        self.camera_ctrl = self._new_camera(world)
         self._panning = False
+        self._view = None
+        self._held = KeyStateHandler()
+        self._pan_time = perf_counter()
+        self.push_handlers(self._held)
 
         # Visual assets, motion tracker, and pooled SpriteLists
         self.assets = AssetLibrary(arcade)
@@ -130,6 +132,32 @@ class EvolutionWindow(arcade.Window):
         self._background_music = BackgroundMusic()
         self._refresh_title()
 
+    def _new_camera(self, world):
+        return WorldCameraController(world.width, world.height, self.width, self.height, self.PANEL)
+
+    def _pan_keys(self):
+        now = perf_counter()
+        elapsed, self._pan_time = min(.1, now-self._pan_time), now
+        keys, key = self._held, arcade.key
+        if not (keys[key.LSHIFT] or keys[key.RSHIFT]):
+            return
+        x = int(keys[key.RIGHT]) - int(keys[key.LEFT])
+        y = int(keys[key.UP]) - int(keys[key.DOWN])
+        if x or y:
+            self.inspector.follow = False
+            step = self.PAN_SPEED*elapsed
+            self.camera_ctrl.pan(-x*step, -y*step)
+
+    def _visible_bounds(self):
+        """World rectangle worth drawing, or None when the whole world is on screen."""
+        camera = self.camera_ctrl
+        left, bottom = camera.screen_to_world(0, 0)
+        right, top = camera.screen_to_world(camera.viewport_width, camera.window_height)
+        if left <= 0 and bottom <= 0 and right >= self.world.width and top >= self.world.height:
+            return None
+        m = self.CULL_MARGIN
+        return left-m, bottom-m, right+m, top+m
+
     def _ensure_background_sprite(self) -> None:
         terrain = self.world.terrain
         sun = self.world.daylight
@@ -150,7 +178,8 @@ class EvolutionWindow(arcade.Window):
             cover = self.world.shelter
             tex = arcade.Texture(shelter_image(terrain,cover) if cover else terrain_image(terrain))
         else:
-            tex = self.assets.background_texture(self.world.width, self.world.height)
+            scale = min(1., 2048 / max(self.world.width, self.world.height))
+            tex = self.assets.background_texture(round(self.world.width*scale), round(self.world.height*scale))
         bg = arcade.Sprite(tex)
         bg.center_x = self.world.width * 0.5
         bg.center_y = self.world.height * 0.5
@@ -171,7 +200,10 @@ class EvolutionWindow(arcade.Window):
         self.fast_view = False
         self.heatmap = False
         self.inspector = Inspector()
+        resized = (world.width, world.height) != (self.world.width, self.world.height)
         self.world = world
+        if resized:
+            self.camera_ctrl = self._new_camera(world)
         world.survey = Survey(world,self.run_config,vars(world).pop("survey_state",None))
         self.hourly = Hourly()
         self.elapsed_ticks = 0
@@ -210,7 +242,7 @@ class EvolutionWindow(arcade.Window):
         path = self.browser.files[self.browser.index]
         try:
             world, config, speed = checkpoint.load(path, self.create_world)
-            camera = WorldCameraController(world.width, world.height, self.width, self.height, self.PANEL)
+            camera = self._new_camera(world)
         except (OSError, EOFError, ValueError, KeyError, TypeError, IndexError,
                 AttributeError, ArithmeticError, zlib.error) as exc:
             self.browser.error = f"Load failed. {str(exc)[:65]}"
@@ -495,6 +527,9 @@ class EvolutionWindow(arcade.Window):
                 self.run_config["terrain"]["movement"] = 1
                 self.notify("Terrain motion enabled. Space resumes this branch.")
             return
+        if (modifiers & arcade.key.MOD_SHIFT and not (self.fast_view or self.stats.open)
+                and symbol in (arcade.key.UP, arcade.key.DOWN, arcade.key.LEFT, arcade.key.RIGHT)):
+            return  # Held keys pan the map; see _pan_keys.
         if symbol == arcade.key.SPACE:
             self.paused = not self.paused
         elif symbol == arcade.key.R:
@@ -617,6 +652,9 @@ class EvolutionWindow(arcade.Window):
     def _draw_food_layer(self) -> None:
         """Render batched food sprites using modular food-style texture registries."""
         food_items = self.world.food
+        if self._view:
+            left, bottom, right, top = self._view
+            food_items = [f for f in food_items if left <= f[0] <= right and bottom <= f[1] <= top]
         count = len(food_items)
         if count == 0:
             return
@@ -642,6 +680,9 @@ class EvolutionWindow(arcade.Window):
     def _draw_organism_layer(self) -> None:
         """Render batched organisms with movement-driven animation and modular traits."""
         organisms = self.world.organisms
+        if self._view:
+            left, bottom, right, top = self._view
+            organisms = [o for o in organisms if left <= o.x <= right and bottom <= o.y <= top]
         count = len(organisms)
         if count == 0:
             return
@@ -949,7 +990,7 @@ class EvolutionWindow(arcade.Window):
             hints = (
                 ("Space", "Pause / resume"),
                 ("F5 / F6", "Quick / named"),
-                ("Arrows", "Change speed"),
+                ("Arrows", "Speed / Shift pan"),
                 ("Wheel / Drag", "Zoom / pan"),
                 ("C", "Reset camera"),
                 ("F7 / F9", "Auto / load"),
@@ -1010,7 +1051,11 @@ class EvolutionWindow(arcade.Window):
         if self.fast_view:
             self._draw_fast_view()
             return
+        self._pan_keys()
         self.inspector.centre(self)
+        self._view = view = self._visible_bounds()
+        def shown(x, y):
+            return view is None or (view[0] <= x <= view[2] and view[1] <= y <= view[3])
         # World pass
         self.camera_ctrl.apply_to(self.world_camera)
         self.world_camera.use()
@@ -1023,12 +1068,14 @@ class EvolutionWindow(arcade.Window):
         self._draw_food_layer()
         if self.world.web:
             for body in self.world.web.remains:
+                if not shown(body.x, body.y):
+                    continue
                 arcade.draw_circle_filled(body.x, body.y, 3.5, (65, 16, 43))
                 arcade.draw_circle_filled(body.x, body.y, 2.4, (255, 115, 160))
         self._draw_organism_layer()
         if self.world.rest:
             for o in self.world.organisms:
-                if o.sleeping:
+                if o.sleeping and shown(o.x, o.y):
                     arcade.draw_circle_outline(o.x,o.y,7,(203,178,255),1.3)
         self._draw_world_overlay()
 

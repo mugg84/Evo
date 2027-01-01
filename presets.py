@@ -43,9 +43,8 @@ def load(path,base,fields):
     from simulation.species import DEFAULTS
     for k,v in DEFAULTS.items():
         raw['evolution'].setdefault(k,v)
-    for section,key in [('world','width'),('world','height'),('display','max_fps')]:
-        if raw[section][key]!=base[section][key]:
-            raise ValueError('Preset has a different world size or frame limit. Match config.toml first.')
+    if raw['display']['max_fps']!=base['display']['max_fps']:
+        raise ValueError('Preset has a different frame limit. Match config.toml first.')
     from simulation.mating import DEFAULTS as MATING
     raw['evolution'].setdefault('minimum_mating_age_s',MATING['minimum_mating_age_s'])
     from simulation.senses import settings

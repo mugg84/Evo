@@ -801,7 +801,6 @@ class WorldCameraController:
         window_width: float,
         window_height: float,
         panel_width: float,
-        min_zoom: float = 1.0,
         max_zoom: float = 8.0,
     ):
         self.world_width = float(world_width)
@@ -809,8 +808,10 @@ class WorldCameraController:
         self.window_width = float(window_width)
         self.window_height = float(window_height)
         self.panel_width = float(panel_width)
-        self.min_zoom = max(1.,float(min_zoom))
-        self.max_zoom = float(max_zoom)
+        # Furthest zoom shows the whole world, whatever the two aspect ratios.
+        self.min_zoom = min(self.viewport_width / self.world_width,
+                            self.window_height / self.world_height)
+        self.max_zoom = max(float(max_zoom), self.min_zoom)
         self.zoom = 1.0
         self.cam_x = 0.0
         self.cam_y = 0.0
@@ -824,7 +825,7 @@ class WorldCameraController:
         return 0.0 <= screen_x < self.viewport_width and 0.0 <= screen_y <= self.window_height
 
     def reset(self) -> None:
-        self.zoom = 1.0
+        self.zoom = self.min_zoom
         self.cam_x = self.world_width * 0.5 + (self.panel_width * 0.5) / self.zoom
         self.cam_y = self.world_height * 0.5
 

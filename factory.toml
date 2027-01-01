@@ -10,6 +10,9 @@ random_seed = 42
 [food]
 initial_count = 300
 max_count = 500
+algae_max = 0
+fruit_max = 0
+fungi_max = 0
 regeneration_per_second = 10.0
 energy_per_item = 30.0 # Algae
 # Spawn percentages apply to initial and regenerated items. Algae take the remainder.

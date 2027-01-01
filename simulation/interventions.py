@@ -12,7 +12,7 @@ def fields(w):
     keys=set()
     def allow(section,names):
         keys.update((section,name) for name in names.split())
-    allow('food','max_count regeneration_per_second fruit_percent fungi_percent energy_per_item fruit_energy fungi_energy')
+    allow('food','max_count algae_max fruit_max fungi_max regeneration_per_second fruit_percent fungi_percent energy_per_item fruit_energy fungi_energy')
     allow('organisms','basal_energy_per_second extra_energy_per_second_at_max_speed feeding_radius')
     allow('evolution','minimum_mating_age_s mate_distance cooldown_seconds willingness_pct reproduction_energy_threshold offspring_energy_fraction instinct_pct scent_rate scent_cost '
           'scent_lifetime_s scent_compatibility instinct_energy_low_pct instinct_energy_full_pct '

@@ -148,6 +148,9 @@ PAGES = [
             ("Food supply", [
                 ("food", "initial_count", "Initial food", int, 10000),
                 ("food", "max_count", "Regeneration limit", int, 10000),
+                ("food", "algae_max", "Algae limit (0 = none)", int, 10000),
+                ("food", "fruit_max", "Fruit limit (0 = none)", int, 10000),
+                ("food", "fungi_max", "Fungi limit (0 = none)", int, 10000),
                 ("food", "regeneration_per_second", "New food per second", float, 1000000.0),
                 ("food", "fruit_percent", "Fruit spawn (%)", float, 100),
                 ("food", "fungi_percent", "Fungi spawn (%)", float, 100),
@@ -212,14 +215,22 @@ PAGES = [
     ]),
     ("Habitat", [
         [
-            ("Terrain & habitat", [
+            ("World & terrain", [
+                ("world", "width", "World width", int, 6000),
+                ("world", "height", "World height", int, 6000),
                 ("terrain", "enabled", "Terrain", int, 1),
                 ("terrain", "seed", "Map seed", int, 999999999),
                 ("terrain", "water_pct", "Water cover (%)", float, 100),
-                ("terrain", "bias_pct", "Food habitat bias (%)", float, 100),
+                ("terrain", "feature_size", "Terrain feature size", float, 6000),
             ]),
         ],
         [
+            ("Food habitat", [
+                ("terrain", "algae_bias_pct", "Algae in water (%)", float, 100),
+                ("terrain", "fruit_bias_pct", "Fruit on land (%)", float, 100),
+                ("terrain", "fungi_bias_pct", "Fungi on damp land (%)", float, 100),
+                ("terrain", "fungi_moisture_range", "Moisture range (0 = off)", float, 200),
+            ]),
             ("Environmental effects", [
                 ("terrain", "movement", "Terrain movement", int, 1),
                 ("terrain", "respiration", "Respiration", int, 1),
@@ -562,7 +573,7 @@ class Settings:
     def read(self):
         result = deepcopy(self.base)
         for i, (section, key, label, numeric, upper) in enumerate(FIELDS):
-            low = {"csv_interval":1,"confirmation_generations":1,"season_days": 1, "day_seconds": 1, "night_vision_pct": 1, "simulation_speed": .25, "ticks_per_second": 1, "hidden_neurons": 1}.get(key, 0)
+            low = {"width":400,"height":400,"feature_size":20,"csv_interval":1,"confirmation_generations":1,"season_days": 1, "day_seconds": 1, "night_vision_pct": 1, "simulation_speed": .25, "ticks_per_second": 1, "hidden_neurons": 1}.get(key, 0)
             try:
                 value = numeric(self.values[i])
                 if not math.isfinite(value) or not low <= value <= upper:

@@ -4,6 +4,8 @@ import numpy as np
 
 
 MEAT = dict(meat_energy=1., meat_processing_pct=0.)
+# Optional regeneration limit for each plant food. Zero means no separate limit.
+LIMITS = dict(algae_max=0, fruit_max=0, fungi_max=0)
 
 
 class Food(list):
@@ -24,6 +26,8 @@ def validate_food(settings):
     for key in ("energy_per_item", "fruit_energy", "fungi_energy"):
         if not 0 <= settings[key] < math.inf:
             raise ValueError("Food energy must be finite and nonnegative.")
+    if not all(0 <= settings.get(key, 0) < math.inf for key in LIMITS):
+        raise ValueError("Food limits must be finite and nonnegative.")
 
 
 class FoodSupply:
@@ -33,6 +37,7 @@ class FoodSupply:
         self.mixed = (settings["fruit_percent"] + settings["fungi_percent"]) / 100
         self.energy = {"algae": settings["energy_per_item"],
                        "fruit": settings["fruit_energy"], "fungi": settings["fungi_energy"]}
+        self.limits = {key[:-4]: settings[key] for key in LIMITS if settings.get(key)}
         # Type sampling must never advance the position or mutation generators.
         self.rng = np.random.default_rng([seed, 3])
 

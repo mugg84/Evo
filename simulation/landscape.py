@@ -1,7 +1,13 @@
 """Periodic elevation and habitat-weighted placement on a wraparound world."""
 import numpy as np
 
-DEFAULTS = {"enabled": 1, "seed": 42, "water_pct": 45, "bias_pct": 90, "movement": 1, "respiration": 1, "temperature": 1}
+from simulation.diet import KINDS
+
+DEFAULTS = {"enabled": 1, "seed": 42, "water_pct": 45, "feature_size": 250,
+            "algae_bias_pct": 90, "fruit_bias_pct": 90, "fungi_bias_pct": 90,
+            "fungi_moisture_range": 0, "movement": 1, "respiration": 1, "temperature": 1}
+# World units per terrain cell, whatever the world size.
+CELL = 2
 
 
 def noise(rng, rows, cols, ny, nx):
@@ -18,18 +24,46 @@ def noise(rng, rows, cols, ny, nx):
     return along_x[y]*(1-v[:, None]) + along_x[y1]*v[:, None]
 
 
+def water_distance(water, reach):
+    """Cells from each cell to the nearest water on the wraparound map, capped at reach.
+
+    Exact Euclidean distance: one sweep along the columns, then along the rows.
+    """
+    rows, cols = water.shape
+    column = np.full(water.shape, reach, np.float32)
+    for order in (range(rows), range(rows-1, -1, -1)):
+        run = np.full(cols, reach, np.float32)
+        for _ in range(2):  # The second lap carries distances across the seam.
+            for i in order:
+                run += 1
+                np.minimum(run, reach, out=run)
+                run[water[i]] = 0
+                np.minimum(column[i], run, out=column[i])
+    column *= column
+    best = column.copy()
+    for k in range(1, min(int(reach), cols//2)+1):
+        if k*k >= best.max():
+            break
+        for shift in (k, -k):
+            np.minimum(best, np.roll(column, shift, 1) + k*k, out=best)
+    return np.sqrt(np.minimum(best, reach*reach, out=best), out=best)
+
+
 class Landscape:
     def __init__(self, width, height, options):
         self.width, self.height = width, height
-        self.key = (options["seed"], options["water_pct"])
-        self.bias = options["bias_pct"] / 100
+        feature = options["feature_size"]
+        moisture = options["fungi_moisture_range"]
+        self.key = (options["seed"], options["water_pct"], feature, width, height)
+        self.bias = {kind: options[kind+"_bias_pct"] / 100 for kind in KINDS}
         water = options["water_pct"] / 100
-        if not (0 <= self.bias <= 1 and 0 <= water <= 1):
+        if not all(0 <= v <= 1 for v in (water, *self.bias.values())):
             raise ValueError("Water and habitat percentages must be between 0 and 100.")
+        if not (feature > 0 and moisture >= 0):
+            raise ValueError("Terrain feature size must be positive and moisture range nonnegative.")
         rng = np.random.default_rng([options["seed"], 71])
-        scale = min(.5, 1024 / max(width, height))
-        rows, cols = max(32, round(height*scale)), max(32, round(width*scale))
-        nx, ny = max(3, round(4*width/min(width,height))), max(3, round(4*height/min(width,height)))
+        rows, cols = max(32, round(height/CELL)), max(32, round(width/CELL))
+        nx, ny = max(2, round(width/feature)), max(2, round(height/feature))
         nx, ny = min(nx, cols), min(ny, rows)
         field = np.zeros((rows, cols))
         for octave in range(7):
@@ -44,11 +78,15 @@ class Landscape:
         self.x_scale, self.y_scale = cols/width, rows/height
         self.depth = np.maximum(-self.elevation, 0)
         self.cdf = {}
-        if self.bias:
+        if any(self.bias.values()):
             land = np.clip(.5 + self.elevation*3, 0, 1)
-            self._distribution("algae", 1-land)
-            self._distribution("fruit", land * np.exp(-.5*(self.elevation-.85)**2))
-            self._distribution("fungi", land * np.exp(-8*(self.elevation-.18)**2))
+            if self.bias["algae"]:
+                self._distribution("algae", 1-land)
+            if self.bias["fruit"]:
+                self._distribution("fruit", land * np.exp(-.5*(self.elevation-.85)**2))
+            if self.bias["fungi"]:
+                self._distribution("fungi", land * (self._damp(moisture) if moisture else
+                                                    np.exp(-8*(self.elevation-.18)**2)))
 
     def sample_elevation(self, x, y):
         """Read the same cells as locomotion, wrapping even negative lookahead positions."""
@@ -60,6 +98,13 @@ class Landscape:
     def in_water(self, x, y):
         rows, cols = self.elevation.shape
         return self.elevation[int(y*self.y_scale) % rows, int(x*self.x_scale) % cols] < 0
+
+    def _damp(self, moisture):
+        """Static moisture from the distance to water, used only while generating."""
+        cell = self.width / self.elevation.shape[1]
+        # Beyond four ranges the preference stays at its small floor value.
+        distance = water_distance(self.elevation < 0, round(4*moisture/cell) or 1)
+        return np.exp(-distance * (cell/moisture))
 
     def _distribution(self, kind, weights):
         if weights.sum() < 1e-10:
@@ -73,11 +118,12 @@ class Landscape:
         if item.kind not in self.cdf:
             return
         u = item[0] / self.width
-        if u >= self.bias:
-            item[0] = self.width * (u-self.bias) / (1-self.bias)
+        bias = self.bias[item.kind]
+        if u >= bias:
+            item[0] = self.width * (u-bias) / (1-bias)
             return
         cdf = self.cdf[item.kind]
-        u /= self.bias
+        u /= bias
         index = int(cdf.searchsorted(u, side="right"))
         start = cdf[index-1] if index else 0.
         fraction = (u-start)/(cdf[index]-start)

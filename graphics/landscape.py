@@ -17,7 +17,8 @@ def terrain_image(terrain):
     shade += np.random.default_rng(19).normal(0, .022, z.shape)
     pixels = np.clip(rgb*shade[:,:,None]*.77,0,255).astype(np.uint8)
     image = Image.fromarray(pixels[::-1])
-    return image.resize((2*image.width, 2*image.height), Image.Resampling.BICUBIC).convert("RGBA")
+    factor = 2 if max(image.size) <= 1024 else 1  # Keep large maps within texture memory.
+    return image.resize((factor*image.width, factor*image.height), Image.Resampling.BICUBIC).convert("RGBA")
 
 
 TEMPERATURES = (-10, 0, 10, 20, 30, 40)

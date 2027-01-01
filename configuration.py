@@ -11,14 +11,14 @@ from simulation.genetics import SHAPE_DEFAULTS, LOCOMOTION, METABOLISM
 from simulation.species import DEFAULTS as REPORT
 from simulation.mating import DEFAULTS as MATING
 from simulation.rest import DEFAULTS as REST
-from simulation.food import MEAT
+from simulation.food import MEAT, LIMITS
 from simulation.structure import DEFAULTS as STRUCTURE
 
 CONFIG = Path(__file__).with_name("config.toml")
 FACTORY = CONFIG.with_name("factory.toml")
 
 
-FOOD_KEYS = ("fruit_percent", "fungi_percent", "fruit_energy", "fungi_energy")
+FOOD_KEYS = ("fruit_percent", "fungi_percent", "fruit_energy", "fungi_energy", *LIMITS)
 
 
 def load(path=CONFIG):

@@ -111,10 +111,11 @@ def child(mode, root, case, extra):
 
 
 def call(mode, root, case, extra=None):
-    out = subprocess.run([sys.executable, '-B', str(HERE), 'child', mode, str(root), case, json.dumps(extra or {})],
+    out = subprocess.run([sys.executable, '-B', '-X', 'faulthandler', str(HERE), 'child', mode, str(root), case, json.dumps(extra or {})],
                          capture_output=True, text=True, cwd=str(root))
     if out.returncode:
-        raise RuntimeError(f"exit {out.returncode}, {case}, {root}, {extra}: {out.stderr}")
+        raise RuntimeError(f"exit {out.returncode} (0x{out.returncode & 0xffffffff:08X}), {case}, {root}, "
+                           f"{extra}\nstdout: {out.stdout[-2000:]}\nstderr: {out.stderr[-6000:]}")
     return json.loads(out.stdout.splitlines()[-1])
 
 

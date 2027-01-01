@@ -1,8 +1,123 @@
 ﻿# Handover Log
 
 ## Current Focus
-- Redesign Session 3B (mating) implemented and validated on `redesign-v2` (2027-01-01). **Awaiting approval; not committed, not pushed.** Sessions 1, 2 and 3A are committed. 3C (strike range, healing rate) approved, implemented and committed (first section below). Session 4A not started
+- **Session 4A (landscape, food habitats, camera): approved and committed locally on `redesign-v2` (2027-01-01). Not pushed. All 36 benchmark runs done.** Session 4B not started.
+- **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
+- Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Redesign Session 4A: landscape, food habitats, camera (implemented 2027-01-01, committed)
+
+### Settings (new worlds only, except the food limits which are live-editable)
+| Key | Default | Range in Settings | Notes |
+|---|---|---|---|
+| `world.width`, `world.height` | 1400 x 1000 (factory 1200 x 800) | 400-6000 | now on Settings > Habitat |
+| `terrain.feature_size` | 250 | 20-6000 | size of land/water features in world units |
+| `terrain.algae_bias_pct`, `fruit_bias_pct`, `fungi_bias_pct` | 90 | 0-100 | replace `bias_pct`; 0 = spawn anywhere |
+| `terrain.fungi_moisture_range` | 0 | 0-200 | 0 = old elevation rule; else weight exp(-distance to water / range), floor at 4 ranges |
+| `food.algae_max`, `fruit_max`, `fungi_max` | 0 | 0-10000 | 0 = none; Settings > Food |
+
+### Behaviour
+- Shipped defaults: terrain and 1800 ticks are identical to `2eb35f0`
+- Factory settings maps differ from before: feature size was implicitly 200 there, now 250 (both files agree)
+- Terrain cells are 2 units at every size (before, cells grew above a 2048 side)
+- A food limit applies to regeneration only (initial food is not trimmed). A draw for a full type is dropped, so other types keep their rate
+- Camera: furthest zoom and `C` show the whole world; closest 8x. Shift+arrows pan. Drag and wheel as before
+- Window: capped to the screen, at least 1200 x 720 where it fits; 1630 x 1000 at shipped defaults
+- Only creatures, food, carcasses and sleep rings near the screen are drawn
+- Save version 38. Presets may now carry another world size
+- Terrain image is 1 pixel per cell (not 2) when a side has more than 1024 cells
+
+### Tests
+- `audit_scripts/session4a_tests.py BASELINE_2eb35f0 [SCREENSHOT_DIR]`: 73 checks pass
+- `session1_tests.py` (41), `session2_tests.py` (115), `session3b_tests.py` (122, without the optional old save), `session3c_tests.py` against `e023165` (25): pass
+- Not run: `session1_world.py`, `session2_world.py` (population runs, outside the approved list), `demo_phase2.py`, heat map on large maps
+
+### Benchmarks (`audit_scripts/session4a_bench.py`, results in `audit_scripts/results_4a/`)
+Seed 42, 300 creatures, same food settings, no rendering, median of 3 passes.
+
+| ms per tick | 1x (1400x1000) | 4x | 9x |
+|---|---|---|---|
+| Natural (10 s warm-up + 60 s) | 3.08 | 2.50 | 2.34 |
+| All adult, scent active, no births | 3.93 | 3.43 | 3.35 |
+| Spatial search, all uses (natural, 1 run, timer overhead included) | 0.215 | 0.162 | 0.155 |
+| Neighbour sensing incl. its search | 0.637 | 0.451 | 0.396 |
+| Scent search (scent scenario) | 0.258 | 0.238 | 0.227 |
+| Terrain lookups, 6 grids x 300 random cells (microbenchmark) | 0.014 | 0.033 | 0.035 |
+
+Food left uneaten differs with size (end of natural runs: 298 / 299 / 352), so larger maps are not identical workloads.
+
+| Generation and memory (median of 3) | 1x | 4x | 9x |
+|---|---|---|---|
+| World generation (s), of which terrain | 0.14 / 0.04 | 0.42 / 0.19 | 0.83 / 0.46 |
+| Terrain image (s) | 0.08 | 0.22 | 0.49 |
+| Process before generation (MB) | 76 | 77 | 77 |
+| Peak during world generation (MB) | 120 | 232 | 421 |
+| Peak including the terrain image (MB) | 165 | 382 | 751 |
+| Steady, world kept, image released (MB) | 117 | 206 | 355 |
+| Terrain grids (MB) | 30 | 119 | 267 |
+
+Rendering: paused world, 200 frames each, `on_draw` plus `ctx.finish()`, default window, 1 run per size. Median / p95 ms per frame (creatures, food drawn):
+
+| View | 1x | 4x | 9x |
+|---|---|---|---|
+| Overview | 8.3 / 9.0 (300, 500) | 7.6 / 8.4 (300, 500) | 7.7 / 8.3 (300, 500) |
+| Zoom 1 | 8.5 / 9.5 (300, 500) | 7.2 / 8.2 (89, 125) | 7.8 / 8.6 (45, 64) |
+| Zoom 4 | 7.9 / 8.5 (39, 48) | 7.8 / 8.6 (8, 13) | 7.8 / 8.6 (2, 8) |
+| Process memory, current / peak (MB) | 196 / 214 | 294 / 434 | 447 / 802 |
+
+- Frame time barely changes with map size or the number of objects drawn
+- The rendering peak includes building the large world while the starting 1x world is still held
+- The first 28 runs are in `run.log`; the other 8, run later with crash capture on, in `run_resume.log` (`--resume`). All 8 passed. Run 29 (4x generation) passed this time, which does not explain its first failure
+
+### Reliability investigation: silent child exit (2027-01-01, about 10 minutes)
+**Result: not reproduced, cause unknown. The investigation did not change the application (crash logging was added afterwards, below). It is not established that the app itself cannot hit this.**
+
+The two failures
+- 4A: run 29, `--child generation 1` (4x), nonzero exit, empty stderr. Exit code and stdout were not recorded. World generation only, no ticks
+- 3B: first `session3b_compare.py bench` run, within about 2 minutes, `RuntimeError` with empty stderr (confirmed from the session transcript). Exit code not recorded, case and tree unknown. Tick benchmark. The full rerun passed
+- Same signature, so a shared cause is plausible but not shown
+
+Targeted tests, all clean
+| Test | Result |
+|---|---|
+| The exact failing 4A child, repeated | 198 / 198 exit 0 |
+| 3B scenario "fresh defaults", current tree | 42 / 42 exit 0 |
+| 150 worlds (1x/4x/9x, moisture on and off, 30 ticks each) in one process | no crash; 81-82 MB between worlds, peak 755 MB, no growth |
+| Fuzz of `nearby`, `screen`, `nearest`, `food` with guard bytes, 60 s | 16,565 rounds, no guard byte changed |
+
+Findings
+- Generation and the terrain image make 0 native kernel calls, so a kernel call cannot explain run 29 (the DLL is still loaded)
+- Read-through of `kernels.c` and `accelerator.py` found no out-of-bounds write
+- A deliberate access violation from the same shell printed nothing without faulthandler and left no Application event. A native crash therefore remains possible, and an empty event log does not rule it out
+- No Python crash events, resource-exhaustion events (System 2004) or WHEA hardware errors were found. Graphics driver events (nvlddmkm, LiveKernelEvent 141) exist, but none near run 29, and the failing child does no GPU work
+- Free memory when checked afterwards: 8.6 GB physical, 6.9 GB commit. The state at the time of the failure is unknown
+- Not ruled out: CPython 3.12.16 or NumPy native fault, external process termination, transient system or hardware fault (no memory test run)
+
+Change made (harness only)
+- `session4a_bench.py` and `session3b_compare.py` now run children with `-X faulthandler` and keep exit code, stdout and stderr (4A also writes `failure.txt`). Checked with a deliberate native crash in both. This captures evidence next time; it does not fix the crash
+
+Follow-up (approved)
+- The 8 missing benchmarks ran with the hardened harness: all passed, no new failure
+- The app now has crash logging (below)
+- **Both original crashes remain unresolved.** If one recurs with no traceback: enable Windows local crash dumps for `python.exe` (a system setting, admin needed)
+
+### Application crash logging (`crashlog.py`, installed by `main.py`)
+- Writes to `crash.log` beside the app (ignored by git; rotated to `crash.log.old` above 1 MB)
+- Records unhandled exceptions (main and other threads), errors ignored inside native callbacks, and native faults through `faulthandler`
+- Nothing runs per tick or frame. A log that cannot be opened does not stop the app
+- Checked with forced failures: main, thread, native access violation, ctypes callback, and exceptions in the real window's `on_update` and key handler; rotation and unwritable path
+- Limits: Windows may record a native exception that was later handled; a process killed from outside, or some fail-fast crashes, leave nothing; exceptions the app already catches are not logged; `profile_evolution.py` and `demo_phase2.py` do not use it
+
+### Remaining limitations
+- Unexplained silent child-process exit (above)
+- Fungi moisture at 40 puts fungi farther from water (median 18 units) than the default elevation rule (12); 10 gives 8
+- Moisture generation cost was not benchmarked
+- Replacing a large running world keeps both in memory for a moment (not measured)
+- At the 9x overview creatures are only a few pixels
+- Temperature zones stretch with world size (unchanged rule)
+- Heat map on large maps with a day cycle may stutter (expected, not measured)
+- `graphics/presets.py` is an unused old copy; the app uses the root `presets.py`
 
 ## Redesign Session 3C: strike range and healing rate (approved and implemented 2027-01-01)
 

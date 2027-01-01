@@ -1,0 +1,554 @@
+[
+ {
+  "name": "natural",
+  "size": 0,
+  "result": {
+   "ms": 3.0776996666665783,
+   "alive": 300,
+   "food": 298,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 1,
+  "result": {
+   "ms": 2.5007517222224527,
+   "alive": 300,
+   "food": 299,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 2,
+  "result": {
+   "ms": 2.34348216666452,
+   "alive": 300,
+   "food": 352,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 0,
+  "result": {
+   "ms": 3.027225222225146,
+   "alive": 300,
+   "food": 298,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 1,
+  "result": {
+   "ms": 2.501675333332969,
+   "alive": 300,
+   "food": 299,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 2,
+  "result": {
+   "ms": 2.351033611113154,
+   "alive": 300,
+   "food": 352,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 0,
+  "result": {
+   "ms": 3.1070384444400485,
+   "alive": 300,
+   "food": 298,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 1,
+  "result": {
+   "ms": 2.5346377777734435,
+   "alive": 300,
+   "food": 299,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "natural",
+  "size": 2,
+  "result": {
+   "ms": 2.337042111111158,
+   "alive": 300,
+   "food": 352,
+   "pulses": 0
+  }
+ },
+ {
+  "name": "scent",
+  "size": 0,
+  "result": {
+   "ms": 3.93101322222113,
+   "alive": 300,
+   "food": 300,
+   "pulses": 1739
+  }
+ },
+ {
+  "name": "scent",
+  "size": 1,
+  "result": {
+   "ms": 3.4027053333314448,
+   "alive": 300,
+   "food": 315,
+   "pulses": 1706
+  }
+ },
+ {
+  "name": "scent",
+  "size": 2,
+  "result": {
+   "ms": 3.347852166666093,
+   "alive": 300,
+   "food": 393,
+   "pulses": 1684
+  }
+ },
+ {
+  "name": "scent",
+  "size": 0,
+  "result": {
+   "ms": 3.9207226666621864,
+   "alive": 300,
+   "food": 300,
+   "pulses": 1739
+  }
+ },
+ {
+  "name": "scent",
+  "size": 1,
+  "result": {
+   "ms": 3.452761111111613,
+   "alive": 300,
+   "food": 315,
+   "pulses": 1706
+  }
+ },
+ {
+  "name": "scent",
+  "size": 2,
+  "result": {
+   "ms": 3.3248345000012907,
+   "alive": 300,
+   "food": 393,
+   "pulses": 1684
+  }
+ },
+ {
+  "name": "scent",
+  "size": 0,
+  "result": {
+   "ms": 3.956712499994966,
+   "alive": 300,
+   "food": 300,
+   "pulses": 1739
+  }
+ },
+ {
+  "name": "scent",
+  "size": 1,
+  "result": {
+   "ms": 3.4261332777775046,
+   "alive": 300,
+   "food": 315,
+   "pulses": 1706
+  }
+ },
+ {
+  "name": "scent",
+  "size": 2,
+  "result": {
+   "ms": 3.3627175555577398,
+   "alive": 300,
+   "food": 393,
+   "pulses": 1684
+  }
+ },
+ {
+  "name": "parts_natural",
+  "size": 0,
+  "result": {
+   "ms": 3.0418482222254775,
+   "alive": 300,
+   "food": 298,
+   "pulses": 0,
+   "parts": {
+    "spatial search (all uses)": 0.21491355535949375,
+    "neighbour sensing (includes its search)": 0.6370111112402002,
+    "all sensing": 1.4184487776138768,
+    "mating pairs": 0.0005998888324635724,
+    "scent search": 0.0007046110840747133,
+    "terrain lookups (6 grids x 300)": 0.014462400002230424
+   }
+  }
+ },
+ {
+  "name": "parts_natural",
+  "size": 1,
+  "result": {
+   "ms": 2.495626444441667,
+   "alive": 300,
+   "food": 299,
+   "pulses": 0,
+   "parts": {
+    "spatial search (all uses)": 0.16206366647869194,
+    "neighbour sensing (includes its search)": 0.4510329442645242,
+    "all sensing": 1.122080388878304,
+    "mating pairs": 0.0005151108942098088,
+    "scent search": 0.0006968332874950849,
+    "terrain lookups (6 grids x 300)": 0.033164799999212846
+   }
+  }
+ },
+ {
+  "name": "parts_natural",
+  "size": 2,
+  "result": {
+   "ms": 2.3593681666696082,
+   "alive": 300,
+   "food": 352,
+   "pulses": 0,
+   "parts": {
+    "spatial search (all uses)": 0.1550808326444692,
+    "neighbour sensing (includes its search)": 0.39617516693801413,
+    "all sensing": 1.0583065553914315,
+    "mating pairs": 0.0004950554042200869,
+    "scent search": 0.0007019444941154992,
+    "terrain lookups (6 grids x 300)": 0.03526034999958938
+   }
+  }
+ },
+ {
+  "name": "parts_scent",
+  "size": 0,
+  "result": {
+   "ms": 3.936973333337745,
+   "alive": 300,
+   "food": 300,
+   "pulses": 1739,
+   "parts": {
+    "spatial search (all uses)": 0.21308716621004148,
+    "neighbour sensing (includes its search)": 0.651880611476372,
+    "all sensing": 1.4323845001248021,
+    "mating pairs": 0.00044477783376351,
+    "scent search": 0.25810988885900266,
+    "terrain lookups (6 grids x 300)": 0.015836049999052193
+   }
+  }
+ },
+ {
+  "name": "parts_scent",
+  "size": 1,
+  "result": {
+   "ms": 3.4424065000025115,
+   "alive": 300,
+   "food": 315,
+   "pulses": 1706,
+   "parts": {
+    "spatial search (all uses)": 0.16823016713412167,
+    "neighbour sensing (includes its search)": 0.49558677766375087,
+    "all sensing": 1.1835922778199246,
+    "mating pairs": 0.00040427778407724365,
+    "scent search": 0.23840311106242654,
+    "terrain lookups (6 grids x 300)": 0.03294794999965234
+   }
+  }
+ },
+ {
+  "name": "parts_scent",
+  "size": 2,
+  "result": {
+   "ms": 3.3468468888895586,
+   "alive": 300,
+   "food": 393,
+   "pulses": 1684,
+   "parts": {
+    "spatial search (all uses)": 0.15913572224639616,
+    "neighbour sensing (includes its search)": 0.46365500001734794,
+    "all sensing": 1.1415074442872235,
+    "mating pairs": 0.0003746110855394767,
+    "scent search": 0.22709027772685253,
+    "terrain lookups (6 grids x 300)": 0.035526699997717515
+   }
+  }
+ },
+ {
+  "name": "generation",
+  "size": 0,
+  "result": {
+   "world_s": 0.13674269999319222,
+   "terrain_s": 0.04081919998861849,
+   "image_s": 0.07777720000012778,
+   "image": [
+    1400,
+    1000
+   ],
+   "base_mb": 76.40234375,
+   "peak_world_mb": 119.21484375,
+   "peak_image_mb": 164.67578125,
+   "steady_mb": 116.609375,
+   "steady_world_mb": 116.171875,
+   "grids_mb": 29.706954956054688
+  }
+ },
+ {
+  "name": "generation",
+  "size": 1,
+  "result": {
+   "world_s": 0.37888469999597874,
+   "terrain_s": 0.17577370000071824,
+   "image_s": 0.20632100000511855,
+   "image": [
+    1400,
+    1000
+   ],
+   "base_mb": 76.53125,
+   "peak_world_mb": 232.32421875,
+   "peak_image_mb": 382.2109375,
+   "steady_mb": 205.9609375,
+   "steady_world_mb": 205.86328125,
+   "grids_mb": 118.82781982421875
+  }
+ },
+ {
+  "name": "generation",
+  "size": 2,
+  "result": {
+   "world_s": 0.7902730000059819,
+   "terrain_s": 0.3996480999921914,
+   "image_s": 0.4644836999941617,
+   "image": [
+    2100,
+    1500
+   ],
+   "base_mb": 76.6171875,
+   "peak_world_mb": 421.34375,
+   "peak_image_mb": 751.7890625,
+   "steady_mb": 355.234375,
+   "steady_world_mb": 355.12890625,
+   "grids_mb": 267.3625946044922
+  }
+ },
+ {
+  "name": "generation",
+  "size": 0,
+  "result": {
+   "world_s": 0.13602939998963848,
+   "terrain_s": 0.041044800003874116,
+   "image_s": 0.07784280000487342,
+   "image": [
+    1400,
+    1000
+   ],
+   "base_mb": 76.03125,
+   "peak_world_mb": 119.5859375,
+   "peak_image_mb": 165.33203125,
+   "steady_mb": 117.26953125,
+   "steady_world_mb": 117.1328125,
+   "grids_mb": 29.706954956054688
+  }
+ },
+ {
+  "name": "generation",
+  "size": 1,
+  "result": {
+   "world_s": 0.43066289999114815,
+   "terrain_s": 0.19282170000951737,
+   "image_s": 0.22709889999532606,
+   "image": [
+    1400,
+    1000
+   ],
+   "base_mb": 76.44921875,
+   "peak_world_mb": 232.49609375,
+   "peak_image_mb": 381.859375,
+   "steady_mb": 205.609375,
+   "steady_world_mb": 205.515625,
+   "grids_mb": 118.82781982421875
+  }
+ },
+ {
+  "name": "generation",
+  "size": 2,
+  "result": {
+   "world_s": 0.8321892999956617,
+   "terrain_s": 0.4564679999893997,
+   "image_s": 0.49074779999500606,
+   "image": [
+    2100,
+    1500
+   ],
+   "base_mb": 76.5390625,
+   "peak_world_mb": 421.171875,
+   "peak_image_mb": 750.4375,
+   "steady_mb": 353.88671875,
+   "steady_world_mb": 353.78515625,
+   "grids_mb": 267.3625946044922
+  }
+ },
+ {
+  "name": "generation",
+  "size": 0,
+  "result": {
+   "world_s": 0.13690729999507312,
+   "terrain_s": 0.04363590000139084,
+   "image_s": 0.07970170000044163,
+   "image": [
+    1400,
+    1000
+   ],
+   "base_mb": 77.73828125,
+   "peak_world_mb": 119.8828125,
+   "peak_image_mb": 165.1171875,
+   "steady_mb": 117.046875,
+   "steady_world_mb": 116.61328125,
+   "grids_mb": 29.706954956054688
+  }
+ },
+ {
+  "name": "generation",
+  "size": 1,
+  "result": {
+   "world_s": 0.4204296000098111,
+   "terrain_s": 0.20107419999840204,
+   "image_s": 0.21926700000767596,
+   "image": [
+    1400,
+    1000
+   ],
+   "base_mb": 77.828125,
+   "peak_world_mb": 232.2109375,
+   "peak_image_mb": 382.09765625,
+   "steady_mb": 205.8515625,
+   "steady_world_mb": 205.75,
+   "grids_mb": 118.82781982421875
+  }
+ },
+ {
+  "name": "generation",
+  "size": 2,
+  "result": {
+   "world_s": 0.8989281000103801,
+   "terrain_s": 0.46536750000086613,
+   "image_s": 0.4957175999879837,
+   "image": [
+    2100,
+    1500
+   ],
+   "base_mb": 76.83984375,
+   "peak_world_mb": 421.453125,
+   "peak_image_mb": 751.4921875,
+   "steady_mb": 354.9453125,
+   "steady_world_mb": 354.84765625,
+   "grids_mb": 267.3625946044922
+  }
+ },
+ {
+  "name": "render",
+  "size": 0,
+  "result": {
+   "overview": {
+    "median_ms": 8.279749999928754,
+    "p95_ms": 8.960929998283971,
+    "zoom": 1.0,
+    "creatures": 300,
+    "food": 500
+   },
+   "1x": {
+    "median_ms": 8.483699995849747,
+    "p95_ms": 9.479179999470942,
+    "zoom": 1.0,
+    "creatures": 300,
+    "food": 500
+   },
+   "4x": {
+    "median_ms": 7.918300005258061,
+    "p95_ms": 8.508584995433921,
+    "zoom": 4.0,
+    "creatures": 39,
+    "food": 48
+   },
+   "memory": {
+    "current_mb": 195.75390625,
+    "peak_mb": 214.21875
+   }
+  }
+ },
+ {
+  "name": "render",
+  "size": 1,
+  "result": {
+   "overview": {
+    "median_ms": 7.577099997433834,
+    "p95_ms": 8.367260000522945,
+    "zoom": 0.5,
+    "creatures": 300,
+    "food": 500
+   },
+   "1x": {
+    "median_ms": 7.157249994634185,
+    "p95_ms": 8.206980001705233,
+    "zoom": 1.0,
+    "creatures": 89,
+    "food": 125
+   },
+   "4x": {
+    "median_ms": 7.807899994077161,
+    "p95_ms": 8.553899999242274,
+    "zoom": 4.0,
+    "creatures": 8,
+    "food": 13
+   },
+   "memory": {
+    "current_mb": 293.55859375,
+    "peak_mb": 434.29296875
+   }
+  }
+ },
+ {
+  "name": "render",
+  "size": 2,
+  "result": {
+   "overview": {
+    "median_ms": 7.746850002149586,
+    "p95_ms": 8.308410005702171,
+    "zoom": 0.3333333333333333,
+    "creatures": 300,
+    "food": 500
+   },
+   "1x": {
+    "median_ms": 7.789899995259475,
+    "p95_ms": 8.594355008244747,
+    "zoom": 1.0,
+    "creatures": 45,
+    "food": 64
+   },
+   "4x": {
+    "median_ms": 7.793050004693214,
+    "p95_ms": 8.559690000402043,
+    "zoom": 4.0,
+    "creatures": 2,
+    "food": 8
+   },
+   "memory": {
+    "current_mb": 446.6953125,
+    "peak_mb": 802.14453125
+   }
+  }
+ }
+]

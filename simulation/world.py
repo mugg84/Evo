@@ -9,6 +9,7 @@ from simulation.mobility import Mobility
 from simulation.respiration import Respiration
 from simulation.thermal import Climate
 import math
+from collections import Counter
 from itertools import chain
 from simulation.respiration import basal_factor, oxygen_delta, DEFAULTS as BREATHING
 import numpy as np
@@ -541,9 +542,16 @@ class World:
         """Wrap coordinates into [0, width) and [0, height), preserving overshoot."""
         return x % self.width, y % self.height
 
-    def _spawn_food(self, count, mix=None):
+    def _spawn_food(self, count, mix=None, limits=None):
         positions = self.rng.uniform((0, 0), (self.width, self.height), (count, 2))
+        # A draw for a food already at its own limit is dropped, so the other
+        # foods keep their share of the regeneration rate.
+        have = Counter(f.kind for f in self.food) if limits else None
         for item in self.supply.spawn(positions.tolist(),mix):
+            if limits:
+                if item.kind in limits and have[item.kind] >= limits[item.kind]:
+                    continue
+                have[item.kind] += 1
             if self.terrain:
                 self.terrain.place(item)
             self.food.append(item)
@@ -1081,5 +1089,5 @@ class World:
         self._food_credit += rate
         count = int(self._food_credit // self.ticks_per_second)
         if count:
-            self._spawn_food(min(count, space),mix)
+            self._spawn_food(min(count, space),mix,self.supply.limits)
             self._food_credit = 0.0 if count >= space else self._food_credit % self.ticks_per_second
