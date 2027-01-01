@@ -233,6 +233,8 @@ def _restore(data, create_world, file):
                 if record[2] is not None:
                     record[2].extend((0.,0.))
     config["genetics"] = {**ARMOUR, **MOUTH, **config["genetics"]}
+    for key in ("strike_range","heal_rate"):
+        config["genetics"].setdefault(key,SHAPE_DEFAULTS[key])
     # Restore the actual feature set, including upgrades made with hotkeys.
     config["brain"].update(predation=int(data.get("predation") is not None),
                            shelter=int(bool(data.get("shelter"))),

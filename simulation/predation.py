@@ -284,7 +284,7 @@ class FoodWeb:
         health = np.fromiter((h.health for h in stats),float,len(stats))
         recovery = traits.recovery if traits is not None else 1.
         growth = np.minimum(growth_step*recovery,np.minimum(np.maximum(0.,caps-tissue),np.maximum(0.,energy*.01)))
-        heal = np.minimum(.006*dt*recovery,np.minimum(1.-health,np.maximum(0.,energy-growth)/20.))
+        heal = np.minimum(w.heal_rate*dt*recovery,np.minimum(1.-health,np.maximum(0.,energy-growth)/20.))
         energy -= growth + heal*20 + dt*upkeep
         for hunter,t,hp in zip(stats,(tissue+growth).tolist(),(health+heal).tolist()):
             hunter.tissue,hunter.health = t,hp
@@ -300,7 +300,7 @@ class FoodWeb:
             attacker, victim = pop[a],pop[b]
             g = attacker.body.genes if attacker.body else Genes()
             v = victim.body.genes if victim.body else Genes()
-            if d > 4*(g.size+v.size)+2:
+            if d > w.strike_range*(4*(g.size+v.size)+2):
                 continue
             cost=w.mouth.strike_cost(h.attack)
             energy[a] -= cost

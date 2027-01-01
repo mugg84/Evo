@@ -65,6 +65,9 @@ strength_pct = 5.0
 sense_share_pct = 15.0
 # Additional energy per second at full neutral turn
 turn_cost = 0.2
+jaw_damage = 2.0
+strike_range = 1.0
+heal_rate = 0.006
 
 [diet]
 enabled = 1

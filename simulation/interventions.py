@@ -36,7 +36,7 @@ def fields(w):
         allow('diet','upkeep')
     if w.web:
         allow('food','meat_energy meat_processing_pct recovery_pct tissue_growth decay_base decay_pct')
-        allow('genetics','armour_strength armour_upkeep jaw_damage jaw_upkeep meat_upkeep strike_base strike_extra evasion_pct strike_delay')
+        allow('genetics','armour_strength armour_upkeep jaw_damage jaw_upkeep meat_upkeep strike_base strike_extra evasion_pct strike_delay strike_range heal_rate')
     return keys
 
 
@@ -67,7 +67,8 @@ def apply(w,config):
                  sleep_rules=sleep_rules(config['brain']),meat_energy=food['meat_energy'],
                  meat_processing=food['meat_processing_pct']/100,carcass=rules(food),
                  mouth=MouthRules.read(g),armour=ArmourRules.read(g),evasion=g['evasion_pct']/100,
-                 strike_delay=g['strike_delay'],basal_rate=org['basal_energy_per_second'],
+                 strike_delay=g['strike_delay'],strike_range=g['strike_range'],
+                 heal_rate=g['heal_rate'],basal_rate=org['basal_energy_per_second'],
                  movement_rate=org['extra_energy_per_second_at_max_speed'],feeding_radius=org['feeding_radius'],
                  respiratory_swing=terrain['respiratory_swing_pct']/100,mating=mating,
                  offspring_fraction=evo['offspring_energy_fraction'],

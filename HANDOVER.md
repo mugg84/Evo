@@ -1,10 +1,34 @@
 ﻿# Handover Log
 
 ## Current Focus
-- Redesign Session 3B (mating) implemented and validated on `redesign-v2` (2027-01-01). **Approved and committed; not pushed.** Sessions 1, 2 and 3A are committed
+- Redesign Session 3B (mating) implemented and validated on `redesign-v2` (2027-01-01). **Awaiting approval; not committed, not pushed.** Sessions 1, 2 and 3A are committed. 3C (strike range, healing rate) approved, implemented and committed (first section below). Session 4A not started
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
 
-## Redesign Session 3B: mating (implemented and approved 2027-01-01)
+## Redesign Session 3C: strike range and healing rate (approved and implemented 2027-01-01)
+
+Configurability only; balancing is left to the player. Replaces the earlier "reduced jaw damage" 3C scope. Session 3B is committed separately as `e023165`.
+
+### Added settings (`genetics`; Settings > Predation > Jaws & feeding; live-editable)
+| Key | Default | Range | Rule |
+|---|---|---|---|
+| `strike_range` | 1.0 | 0-10 | strike if distance <= strike_range x (4 x (attacker size + victim size) + 2) |
+| `heal_rate` | 0.006 | 0-1 | health per simulated second, x recovery gene; costs 20 energy per health |
+
+- Range 0 means only exactly overlapping creatures can strike. The target is still the nearest **visible** neighbour, so sight limits very large ranges
+- Factory settings now give `jaw_damage` 2.0 (added to `factory.toml`; before, the code fallback 2.8 applied). The fallback in `predation.MOUTH` is still 2.8
+- Save version stays 37: Session 3B saves load with the two defaults. Older exported presets import with the defaults too
+- No armour movement penalty or other new mechanic
+
+### Tests
+- `audit_scripts/session3c_tests.py COPY_OF_e023165`: 25 checks pass (reach boundary at 0-10x, healing and its energy cost at 10-120 Hz, bounds, live edit, save/reload, 3B save, settings page, factory reset, preset, saved defaults, 1200 ticks at defaults identical to `e023165`)
+- Not run: population experiments, benchmarks, UI rendering, earlier session test scripts
+
+### Review conclusions
+- Other combat, armour, carcass and meat settings were already configurable. Attack, armour, meat digestion, size, muscle and agility are inherited traits
+- Senses and outputs permit deliberate hunting, avoidance and selective striking; none has evolved
+- No confirmed unresolved defects (the 3B seed 42 decline is unexplained)
+
+## Redesign Session 3B: mating (implemented 2027-01-01, awaiting approval, not committed)
 
 ### What changed
 - One scent search (`Mating.sense_mates`) serves brain inputs 106-108 and automatic steering. The separate steering search (`sample`, `_tie_sample`, `bearing`) is removed

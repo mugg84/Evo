@@ -8,7 +8,8 @@ METABOLISM = dict(metabolism_enabled=1, metabolic_speed_exponent=.5, recovery_ex
 
 TRADEOFFS = dict(agility_power=1., agility_upkeep=0., size_turn_power=1.,
                  muscle_turn_power=0., size_basal_power=1.5, muscle_effort_power=2.,
-                 water_shape_extra=0., evasion_pct=32., strike_delay=.6)
+                 water_shape_extra=0., evasion_pct=32., strike_delay=.6,
+                 strike_range=1., heal_rate=.006)
 SHAPE_DEFAULTS = dict(shape_enabled=1, shape_exponent=0.20, **TRADEOFFS)
 
 
@@ -45,7 +46,7 @@ class Body(NamedTuple):
 
 
 def validate(g):
-    for k,upper in zip(TRADEOFFS,(1,1e6,3,1,3,4,1,200,60)):
+    for k,upper in zip(TRADEOFFS,(1,1e6,3,1,3,4,1,200,60,10,1)):
         if not 0 <= g.get(k,TRADEOFFS[k]) <= upper:
             raise ValueError(f"Invalid {k}")
     if g["metabolism_enabled"] not in (0,1) or not all(

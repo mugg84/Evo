@@ -205,6 +205,8 @@ PAGES = [
                 ("genetics", "jaw_upkeep", "Max jaw cost / s", float, 1000000.0),
                 ("genetics","evasion_pct","Evasion weight (%)",float,200),
                 ("genetics","strike_delay","Strike cooldown (s)",float,60),
+                ("genetics","strike_range","Strike range (×)",float,10),
+                ("genetics","heal_rate","Healing (health / s)",float,1),
             ]),
         ],
     ]),

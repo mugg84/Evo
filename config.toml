@@ -140,6 +140,8 @@ simulation_speed = 1.0 # 1.0 = real time
 [genetics]
 evasion_pct = 32.0
 strike_delay = 0.6
+strike_range = 1.0
+heal_rate = 0.006
 agility_power = 1.0
 size_turn_power = 1.0
 muscle_turn_power = 0.0

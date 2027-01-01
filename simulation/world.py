@@ -184,6 +184,8 @@ class World:
         self.meat_processing = food.get('meat_processing_pct',0.)/100.
         self.evasion = (genetics or {}).get('evasion_pct',32.)/100.
         self.strike_delay = (genetics or {}).get('strike_delay',.6)
+        self.strike_range = (genetics or {}).get('strike_range',1.)
+        self.heal_rate = (genetics or {}).get('heal_rate',.006)
         self.supply = FoodSupply(food, settings["random_seed"])
         self.food = []
         self._food_credit = 0.0

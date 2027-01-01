@@ -53,6 +53,9 @@ def load(path,base,fields):
     from simulation.genetics import LOCOMOTION, METABOLISM
     raw["terrain"] = {**BREATHING, **raw["terrain"]}
     raw["genetics"].setdefault("fin_saving_pct",LOCOMOTION["fin_saving_pct"])
+    from simulation.genetics import TRADEOFFS
+    for key in ("strike_range","heal_rate"):
+        raw["genetics"].setdefault(key,TRADEOFFS[key])
     raw["genetics"] = {**METABOLISM, **raw["genetics"]}
     raw["brain"] = settings(raw["brain"])
     allowed={(s,k) for s,d in base.items() for k in d}
