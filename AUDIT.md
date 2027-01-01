@@ -851,3 +851,297 @@ Any change should be opt-in so saved worlds and CPU performance are preserved.
 - Acute overrides and input ablations show what current brains depend on, not what would evolve.
 - Short windows (60-600 s, some 2400 s); no long evolution experiments.
 - Six older saves cannot be loaded (sleep state format).
+
+---
+
+# Session 3A: mating, predation and combat (2027-01-01)
+
+Audit and proposal only. No file under `simulation/` or `graphics/` was changed. Code baseline: `redesign-v2` at d6efe03 with the revised Session 2 defaults (`config.toml` as shipped).
+
+## S3A-0. Summary and classification
+
+**Confirmed implementation defects:** none found.
+
+**Demonstrated mechanical imbalances**
+- Armour: higher armour wins paired competitions at every level tested; its upkeep barely restrains it (S3A-3).
+- Predation becomes the dominant death cause in long runs (67-89% of deaths) and roughly halves to thirds population size (S3A-3, S3A-4). Whether that level is intended is a design question.
+
+**Plausible design weaknesses**
+- 55-57% of mate-steering samples follow a trail whose owner cannot currently mate (S3A-5).
+- Mate steering overrides the brain at 90% whatever the creature's condition or willingness.
+- Deliberate pursuit pays in energy but not in offspring, so selection for it is weak (S3A-4).
+
+**Not supported by evidence (hypotheses rejected or untested)**
+- Target persistence: no gain for a hunter at natural densities (S3A-2). It does matter in crowded controlled tests.
+- Missing neighbour inputs: a controller using only inputs 13-18 hunts successfully.
+- Attack cost or meat reward being too low: strikes return 4-5 times their energy cost.
+- Untested: long evolution under any proposed change; lower `jaw_damage`.
+
+## S3A methods, populations and seeds
+
+- **Populations:** fresh worlds, seeds 42, 7, 1, 2, 3, current code, run headless for 9000 s (about 34-38 generations) with snapshots at 3000 s and 9000 s (`s3a_evolve.py`). Alive at 3000 s: mean 69, minimum 14 (seed 2), matching the Session 2 viability runs.
+- **Variants, same seeds:** `nodamage` (`jaw_damage` 0, all costs unchanged) and `free` (`armour_upkeep` 0).
+- **Observation:** 600 s per snapshot with wrapped methods (`s3a_observe.py`). Instrumented and uninstrumented runs end in identical states (checked over 900 ticks with strikes occurring).
+- **Competition:** half of a population duplicated into identical twins that differ in one trait; 5 populations x 2 random streams, 600 s (`s3a_combat.py`).
+- **Scripted hunters:** 10% of creatures have their network outputs overridden; 300 s (`s3a_pursuit.py`). These show what the senses and rules allow, not evolved behaviour.
+- **Mating arms:** in-process prototype of the 3B rules on the 3000 s snapshots; 5 populations x 2 streams, 600 s (`s3a_mating.py`).
+- Intervals are 95% t intervals, not corrected for multiple comparisons.
+- Snapshots and raw JSON are in the session scratchpad (temporary). The scripts regenerate them; `s3a_evolve.py OUT 9000 base,nodamage,free` takes about half an hour on 24 threads.
+
+## S3A-1. Existing neighbour inputs (code inspection)
+
+| Characteristic | Inputs | Notes |
+|---|---|---|
+| Visible | 13 | |
+| Bearing | 14, 15 (forward, left offset / own sight range) | direction = atan2(left, forward) |
+| Distance | 14, 15 | no separate input; scaled by own reach, which changes with night sight |
+| Relative size | 16 | (theirs - own) / sum |
+| Relative movement direction and speed | 17, 18 | tanh of relative velocity / max speed, in the observer's frame |
+| Jaw strength | 109 | `attack` trait |
+| Armour | 110 | |
+| Per sector (7) | 56-104 | proximity, size, radial speed of the nearest creature in each sector |
+
+- **Selection:** the nearest visible neighbour (field of view, night reach, size-and-motion limit, cover roll); exact ties go to the lowest index (`neighbours.py:124-155`).
+- Inputs 13-18, 109, 110 and the attack target come from the same `pick`, so they always refer to one creature.
+- The neighbour memory trace (3 of inputs 27-44) can still describe an earlier creature, and sector cells or vibration can describe others.
+- Nothing identifies whether this is the same creature as last tick.
+
+**Recommendation:** keep 116 inputs. No essential observable is missing. Do not expose health, energy, outputs or intent.
+
+## S3A-2. Target switching and pursuit
+
+"Close" = selected neighbour within 30 units (strike range is about 10). Pooled over 5 populations, 600 s each.
+
+| | 3000 s | 9000 s |
+|---|---|---|
+| Close-range target changes (including to nothing) | 43,530 | 72,680 |
+| Per awake creature-second spent close | 3.2 | 3.1 |
+| Cause: previous target left the field of view | 78.8% | 77.8% |
+| hidden by the cover roll | 9.4% | 10.3% |
+| another creature became nearer | 6.1% | 6.4% |
+| out of range / too faint | 4.4% | 4.0% |
+| died | 1.3% | 1.6% |
+| Changes that select another creature | not recorded | 52% |
+| of those: old target left view / nearer rival / cover | | 75.5 / 12.3 / 10.6% |
+
+- Median close-range selection lasts 0.3 s (mean 0.5 s). Creatures move at a median 56-72 units/s, so they cross the 30-unit zone in well under a second.
+- Range, view and death cannot be separated from the observer's own turning: "left the view" includes overshooting.
+
+**Is anything pursuing?** Episodes of 1 s or more starting over 20 units away:
+
+| | Heading at the target over 60% of the time | Reached strike range |
+|---|---|---|
+| Attack urge on, 3000 / 9000 s | 54.6 / 52.8% | 15.8 / 14.8% |
+| Attack urge off | 53.1 / 51.0% | 15.4 / 16.3% |
+
+No difference. **No deliberate pursuit can be identified**, so pursuit energy and fatigue of evolved creatures cannot be measured.
+
+**Controlled chase** (`s3a_pursuit.py chase`; flat arena, one scripted hunter using inputs 13-18 only, prey swimming a random course, 20 trials of 30 s). "Sticky" keeps the previous neighbour while visible.
+
+| Prey speed / hunter | Other creatures | Nearest: kill% | Sticky: kill% |
+|---|---|---|---|
+| 0.5 | 0 / 3 / 10 | 100 / 70 / 35 | - / 70 / 30 |
+| 0.8 | 0 / 3 / 10 | 85 / 40 / 5 | - / 90 / 65 |
+| 1.0 | 0 / 3 / 10 | 0 / 0 / 0 | - / 0 / 0 |
+
+- The senses allow sustained pursuit of slower prey. Equal-speed prey cannot be caught.
+- Crowding (10 others in a 150 x 160 box) does break pursuit, and persistence restores much of it for moderately fast prey.
+- In populated worlds the effect does not appear. Kills per hunter-minute, own meat trait:
+
+| | 3000 s | 9000 s |
+|---|---|---|
+| Evolved brain (reference) | 0.08 | 0.19 |
+| Urge always on | 0.33 | 0.58 |
+| Chase the sensed neighbour | 2.72 | 4.20 |
+| Chase with persistence | 2.46 | 3.33 |
+
+**Recommendation:** do not add target persistence. It showed no benefit at realistic densities (the audit version changed inputs 13-18 and the strike target only).
+
+## S3A-3. Armour saturation and combat balance
+
+### Existing trade-offs (`s3a_combat.py table`)
+
+- Armour: damage divided by 1 + 2a. Only cost: 0.15 a^2 energy/s. No speed, turning, drag or oxygen cost (body upkeep is taken in `predation.resolve`, outside the oxygen demand rate). It is not changed by sleep, exhaustion or metabolism.
+- Jaw: damage 2.0 x attack x muscle x size / (victim size x armour divisor); upkeep 0.12 a^2; 0.6 + 1.6a per strike.
+- Strikes need urge > 0.12, 0.6 s apart; hit chance agility / (agility + 0.32 x victim agility).
+- Healing 0.006 health/s (about 0.12 energy/s), so wounds are nearly cumulative.
+- Combat fatigue: 0.002 per strike; 10-20 fatigue units in total over 186,000-253,000 awake creature-seconds. Negligible.
+
+| Armour | Upkeep/s | Share of founder basal (0.40/s) | Damage prevented |
+|---|---|---|---|
+| 0.18 | 0.005 | 1.2% | 26% |
+| 0.50 | 0.038 | 9% | 50% |
+| 0.90 | 0.122 | 31% | 64% |
+| 1.00 | 0.150 | 38% | 67% |
+
+Effective health rises linearly with armour (1 + 2a); cost rises as a^2, but stays small against plant income (about 2.5 energy/s in the observed populations).
+
+Hits to kill at equal size: attack 0.24: 3 (armour 0.18), 5 (0.5), 6 (0.9). Attack 0.8: 1, 2, 2.
+
+### Long runs (mean armour by 1500 s steps to 9000 s)
+
+| Seed | Normal | No damage | No upkeep |
+|---|---|---|---|
+| 42 | 0.18 > 0.54 | 0.18 > 0.20 | 0.18 > 0.38 |
+| 7 | 0.19 > 0.29 | 0.18 > 0.14 | 0.18 > 0.25 |
+| 1 | 0.18 > 0.32 | 0.17 > 0.12 | 0.18 > 0.36 |
+| 2 | 0.18 > 0.16 | 0.18 > 0.16 | 0.18 > 0.35 |
+| 3 | 0.18 > 0.31 | 0.19 > 0.17 | 0.18 > 0.39 |
+
+- Armour rises only when strikes do damage: selection from predation, not drift.
+- Removing upkeep does not make it rise faster overall.
+- Attack (0.20-0.30) barely moves in any variant. Meat digestion did not rise with damage on (0.23-0.29).
+- History (`s3a_history.py`, old architecture, report `180959`): armour 50% at 9000 s, 94% at 27,000 s, 99% at 36,000 s; attack 19-31%; meat 30 > 86%. The one current run at 0.54 by 9000 s is on the same track; saturation itself was not reproduced in this time span.
+
+### Competition, 3000 s populations, natural attack urge (per founder, low / high)
+
+| Contrast | Alive after 600 s | Births | Killed | Living with high value at end (start 0.50) |
+|---|---|---|---|---|
+| armour 0.18 / 0.90 | 0.08 / 0.30 | 2.1 / 4.0 | 0.60 / 0.19 | 0.79 |
+| same, upkeep 0 | 0.06 / 0.33 | 2.4 / 4.3 | 0.61 / 0.23 | 0.83 |
+| same, urge forced on | 0.04 / 0.11 | 0.9 / 2.0 | 0.78 / 0.42 | 0.86 |
+| armour 0.50 / 0.90 | 0.14 / 0.26 | 2.9 / 3.7 (n.s.) | 0.47 / 0.22 | 0.67 |
+| jaw 0.24 / 0.80 | 0.07 / 0.05 | 1.4 / 1.2 | 0.65 / 0.71 | 0.40 |
+| jaw, urge forced on | 0.04 / 0.01 | 0.5 / 0.6 | 0.76 / 0.72 | 0.45 |
+
+- Strong jaws give 23x the kills and 5x the meat (40 against 7 energy per founder, for about 12 more upkeep and strike cost) but no more offspring. Why is not established. This agrees with jaw strength staying flat.
+- Damage taken per founder is similar for both armour values because the armoured twin lives longer.
+
+### Candidate levers, one at a time (9000 s populations, natural urge)
+
+| Lever | Share with 0.9 against 0.18 | Against 0.5 | Birth difference 0.9 - 0.5 |
+|---|---|---|---|
+| As now (0.15, strength 2) | 0.98 | 0.83 | +1.40 ±0.30 |
+| Upkeep x3 (0.45) | 0.97 | 0.75 | +1.05 ±0.44 |
+| Upkeep x6 (0.90) | 0.86 | 0.60 | +0.24 ±0.45 |
+| Protection strength 1 | 0.92 | 0.73 | +0.85 ±0.26 |
+
+No single change removes the advantage of 0.9 over 0.18. Strength 1 also raises the share of founders killed (0.59 > 0.80 for the 0.9 twin), in a world where predation is already heavy.
+
+### Why armour saturates
+
+1. **Environmental pressure (necessary):** with damaging strikes, predation causes 80-94% of late deaths; without damage armour stays put.
+2. **Insufficient cost:** zeroing upkeep changes little, so the current cost is not what holds armour down. Energy is also not the main limit on births.
+3. **Large benefit:** halving damage roughly doubles the hits needed to kill.
+4. Interaction with jaw strength: jaw does not rise enough to offset armour, because stronger jaws bring no extra offspring.
+
+## S3A-4. Predation energy balance
+
+Pooled over 5 populations, 600 s, evolved brains. All strikes counted, including misses and victims that survive.
+
+| | 3000 s | 9000 s |
+|---|---|---|
+| Strikes / hit rate | 4,882 / 75% | 10,025 / 76% |
+| Strikes per kill death | 10.1 | 9.7 |
+| Strike energy | 4,866 | 10,361 |
+| Meat absorbed (own kills + other) | 14,558 + 6,085 | 34,797 + 19,430 |
+| Meat per unit of strike energy | 4.2 | 5.2 |
+| Plant energy | 437,412 | 766,984 |
+| Meat share of intake | 4.5% | 6.6% |
+| Carcass energy created / eaten | 78,003 / 91% | 228,073 / 92% |
+| Absorbed share of eaten carcass (digestion) | 29% | 26% |
+| Kill carcass eaten by the killer / another | 76 / 23% | 76 / 24% |
+| Damage that landed on creatures later killed | 63% | 75% |
+| Follow-up strikes (within 3 s) on the same victim | 23% | 21% |
+| Killed share of deaths | 68% | 89% |
+
+- Damage taken per creature, frequent attackers / never attack: 1.0-1.8 / 0.6-1.5. Groups differ in exposure and lifetime; not a controlled comparison.
+- Carcass competition: a kill has on average about one other creature within 30 units; another creature gets the carcass in 23-24% of kills.
+- Attacking is cheap and profitable; most meat is lost to digestion efficiency, which is an evolvable trait that did not rise.
+
+### A hypothetical deliberate hunter (scripted; per creature-minute)
+
+| Arm, minus the same creatures with their own brains | 3000 s births | 3000 s deaths | 9000 s births | 9000 s deaths |
+|---|---|---|---|---|
+| Chase, own meat trait | +0.11 ±0.30 | +0.23 ±0.17 | -0.11 ±0.25 | +0.44 ±0.21 |
+| Chase, meat 100% | +0.29 ±0.22 | +0.44 ±0.62 | -0.17 ±0.31 | +1.00 ±1.18 |
+
+- At the own meat trait the hunter absorbs 86 (3000 s) and 126 (9000 s) meat energy per minute against 4-7, and kills 22-34 times as often.
+- Reproduction does not clearly improve, and deaths rise. Likely reasons (not isolated): energy is rarely what limits births, and staying near others invites their strikes.
+- This is the best available answer to why pursuit does not evolve. The marked group is small (2-16 creatures), so birth estimates are noisy.
+- Movement cost of chasing was 27-33 against 24-30 energy per minute. Pursuit fatigue was not measured.
+
+## S3A-5. Mating and pheromones
+
+### Current state
+
+- Steered and emitting: every awake, mature, off-cooldown adult with energy >= 120 x size^2 (40% of capacity) and oxygen above 0. **Willingness is not checked** for either (`mating.py:316-342`).
+- Pulses are kept 6 half-lives (12 s). Hardcoded steering accepts any owner but itself; the brain input (`sense_mates`) already requires an eligible, willing owner.
+
+| Followed-trail samples, 3000 / 9000 s | |
+|---|---|
+| Owner can currently mate | 43 / 45% |
+| cooling down | 30 / 32% |
+| unwilling | 10 / 7% |
+| asleep | 7 / 7% |
+| underfed | 6 / 4% |
+| dead | 4 / 5% |
+
+- Followed pulse age: median 2-5 s, 90th percentile 5-9 s (range over populations). A valid owner has since moved a median of 35-153 units (90th percentile 180-380).
+- Steered creatures: 85-87% willing. Fatigue above 1.0: 52-60%; at the cap: 16-18%. Energy above 50% of capacity: 66-76%. Health below 0.8: 41-62%.
+- Genetic incompatibility: **0 of 25,486** sampled follower-owner pairs exceeded the 25% limit (median gap 5-9).
+
+### Range against pulse age (current constants)
+
+| Pulse age (s) | 0.25 | 0.5 | 1 | 2 | 6 | 12 |
+|---|---|---|---|---|---|---|
+| Detectable radius (capped at 300 in use) | 147 | 193 | 255 | 334 | 460 | 393 |
+| Travel at 60 units/s | 15 | 30 | 60 | 120 | 360 | 720 |
+
+A 2 s lifetime already covers the full 300 range.
+
+### Prototype arms (3000 s populations, 600 s; ratio to current code at 90%)
+
+"New" = only eligible and willing emit and are steered, only toward currently valid owners, 2 s lifetime. Overrides use the first thresholds: energy 25-55%, oxygen 25-60%, fatigue 1.0-1.8, recent damage 0.25.
+
+| Arm | Births | Mean population | Damage to eligible creatures per eligible minute | Mean applied weight |
+|---|---|---|---|---|
+| Current 90% | 1.00 | 1.00 | 0.48 | 0.90 |
+| Current 50% | 0.95 | 0.99 | 0.41 | 0.50 |
+| Current 0% | 0.68 | 0.95 | 0.19 | 0 |
+| New 90%, no overrides | 1.16 | 1.14 | 0.31 | 0.90 |
+| New 0% | 0.74 | 0.98 | 0.20 | 0 |
+| New 25% | 0.81 | 1.02 | 0.22 | 0.13 |
+| New 50% | 0.91 | 1.07 | 0.22 | 0.21 |
+| New 75% | 0.95 | 1.07 | 0.23 | 0.30 |
+| New 100% | 1.07 | 1.16 | 0.26 | 0.39 |
+| New 50%, gentler overrides (25-45%, 25-50%, 1.5-2.0, 0.5) | 0.88 | 1.00 | 0.26 | 0.32 |
+| New 100%, gentler | 1.12 | 1.14 | 0.30 | 0.58 |
+
+Paired differences (95% CI over 5 populations):
+- Current 90% - current 0%: births +52 ±43. The instinct matters.
+- New 50% - current 90%: births -14 ±20, population +5 ±8, damage -0.26 ±0.12.
+- New 90% no override - current 90%: births +27 ±31, damage -0.17 ±0.10.
+- Gentler - first thresholds at 50%: births -6 ±18. Not distinguishable.
+- Pulse lifetime 1, 2, 3, 6, 12 s (at new 50%): births 155, 149, 143, 143, 141. No significant difference.
+- Steering unwilling creatures too: births -10 ±12, population -4.9 ±4.4, damage +0.040 ±0.012.
+- Mean override factors, first thresholds: energy 0.91, oxygen 0.97, **fatigue 0.51-0.60**, injury 0.90. Fatigue does most of the reduction.
+
+Prototype limits: owner validity was rechecked only at the 4 Hz search; brains did not evolve with the new rules; births are 140-190 per run.
+
+### Compatibility filter cost (`s3a_mating.py bench`)
+
+| Creatures | Existing `genetic_gap` for all pairs | Cached trait vectors, one matrix | Current `sample()` at 2 / 12 s of pulses | `sense_mates()` at 2 / 12 s |
+|---|---|---|---|---|
+| 150 | 122 ms | 0.6 ms | 3.8 / 6.0 ms | 1.6 / 5.0 ms |
+| 300 | 383 ms | 0.2-0.6 ms | 10.6 / 16.2 ms | 3.0 / 9.7 ms |
+| 1000 | 5,184 ms | 5 ms | 69 / 80 ms | 25 / 38 ms |
+
+Synthetic worst case (all creatures eligible, random positions), one call. The search runs 4 times a second.
+
+## S3A limitations
+
+- One evolutionary history per seed; 9000 s is about 36 generations, a quarter of the run in which armour reached 99%.
+- Competitions start from cloned halves with very high 600 s mortality; they measure short-term selection, not an equilibrium.
+- Twins differ only in one trait, so links between traits are not studied.
+- Scripted hunters and overrides show what the rules allow, not what would evolve.
+- Mating arms used 3000 s populations only, 600 s, where compatibility never blocked.
+- Bench timings are single-machine and synthetic; the proposed code was not benchmarked in place.
+- Carcass bite attribution in the observer uses the first listed bite of a tick; rare multi-carcass cases may be misattributed.
+
+## S3A unresolved questions
+
+- Does lower `jaw_damage` give a healthier predation level while keeping predation worthwhile?
+- Why do stronger jaws not raise reproduction despite far more meat?
+- What limits births when energy is plentiful: encounters, cooldown or maturity?
+- Does armour still saturate over 30,000+ s with the current architecture, and with higher upkeep?

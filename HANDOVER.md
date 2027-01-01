@@ -1,8 +1,117 @@
 ﻿# Handover Log
 
 ## Current Focus
-- Redesign Session 1 (branch `redesign-v2`, 2026-12-31): 10 new brain inputs implemented (106 -> 116). See the section below. Session 2 approved and committed (revised defaults). Session 3 not started
+- Redesign Session 1 (branch `redesign-v2`, 2026-12-31): 10 new brain inputs implemented (106 -> 116). See the section below. Session 2 approved and committed (revised defaults). Session 3A audit approved and committed (2027-01-01, first section below). Next: Session 3B in a fresh context. 3C not started
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Redesign Session 3A: mating, predation and combat audit (approved 2027-01-01)
+
+Audit and proposal only; no production code changed. Full evidence: AUDIT.md, "Session 3A". Nothing below is implemented. Sessions 3B and 3C not started.
+
+### Approved decisions (2027-01-01)
+- **3B approved as recommended:** configurable automatic mating steering at 50%; the gentler survival overrides; 2 s pheromone lifetime; only eligible and willing creatures emit and are steered, and only toward eligible, willing mates; one shared genetic compatibility filter (on); a separate 5 s recent-injury memory.
+- All awake creatures keep neural mating scent perception, whatever their own eligibility.
+- The brain stays at 116 inputs. No target persistence.
+- **3C armour upkeep change NOT approved.** `armour_upkeep` stays 0.15.
+- **3C scope:** after 3B is implemented and validated, investigate reduced `jaw_damage` at several configurable levels against the updated baseline (the new mating rules may already reduce predation deaths).
+- Session 3B starts in a fresh context. Nothing is pushed to GitHub.
+
+### Conclusions
+- **Confirmed defects:** none.
+- **Demonstrated imbalance:** armour. Armoured twins win at every level tested; upkeep barely restrains it. Armour rose in 4 of 5 normal runs (mean 0.18 to 0.29-0.54 by 9000 s), not when strikes did no damage.
+- **Demonstrated, intent unclear:** predation causes 80-94% of late deaths; populations average 93 against 274 without damage.
+- **Design weaknesses:** 55-57% of followed mate trails lead to owners who cannot mate; 90% steering ignores condition and willingness.
+- **Pursuit:** none evolved. Senses permit it (scripted hunter: 22-34x the kills), but it brings no clear extra offspring and more deaths.
+- **Rejected:** target persistence (no gain at natural density), extra neighbour inputs, attack cost or meat reward changes.
+
+### Session 3B: mating (approved, not implemented)
+
+**Emission and validity**
+- Eligible (unchanged): awake, age >= 200 s, cooldown over, energy >= 120 x size^2, oxygen > 0. Keep maturity 200 s, cooldown 30 s, threshold 120.
+- Only eligible AND willing creatures emit and pay `scent_rate x scent_cost` (0.08 energy/s).
+- One search for both uses: extend `sense_mates` (owner eligible, willing, not self, compatible) and drive steering from its result. Remove the separate search in `sample` / `_tie_sample` and `mating.bearing`.
+- Pulses older than `scent_lifetime_s` are dropped (replaces 6 x half-life). Half-life stays 2 s.
+- Store the owner id with the result; each tick, steer only if that owner is still in the current emitter set (covers birth, death, sleep, energy loss and willingness between 4 Hz searches). Purge both parents' pulses at birth.
+- All awake creatures still receive inputs 106-108.
+
+**Steering** (only eligible and willing receivers)
+
+    k = s x E x O x F x I                     s = instinct_pct / 100
+    E = clip((energy/capacity - e_low) / (e_full - e_low), 0, 1)
+    O = clip((oxygen - o_low) / (o_full - o_low), 0, 1)
+    F = clip((f_stop - fatigue) / (f_stop - f_start), 0, 1)
+    I = clip(1 - hurt / i_stop, 0, 1)
+    hurt <- hurt x 2^(-dt / h) + damage taken this tick
+    turn'   = (1-k) turn   + k clip(3 x bearing error, -1, 1)
+    thrust' = (1-k) thrust + k max(0, cos(bearing error))
+
+Neural outputs, willingness and scent inputs are never scaled by k.
+
+| Setting (`evolution`) | Approved default | Meaning |
+|---|---|---|
+| `instinct_pct` | 50 (was 90) | s |
+| `instinct_energy_low_pct` / `_full_pct` | 25 / 45 | share of capacity. Eligibility already needs 40%, so this only softens 40-45% |
+| `instinct_oxygen_low_pct` / `_full_pct` | 25 / 50 | share of reserve (25 = oxygen wake level) |
+| `instinct_fatigue_start` / `_stop` | 1.5 / 2.0 | 1.5 = exhaustion full, 2.0 = cap |
+| `instinct_injury_stop` | 0.5 | recent damage (health units) that removes instinct |
+| `injury_half_life_s` | 5 | independent of the 0.5 s pain input |
+| `scent_lifetime_s` | 2 | covers the full 300 range |
+| `scent_compatibility` | 1 | filter scent input and steering |
+
+- These are the "gentler" thresholds. Measured births and survival were not distinguishable from the stricter set; the stricter set cut the instinct about in half through fatigue alone.
+- Expected at 50% (prototype, stricter thresholds): births about -9% (not significant), population +7%, damage to eligible creatures -54%. The gentler set measured births -12%, population +0%, damage -46%.
+
+**Compatibility filter**
+- Compatible when `sum((v_a - v_b)^2) <= (max_genetic_gap_pct/100)^2 x K`, v = `inherited_traits` (K = 21 now), float64. Same rule as `genetic_gap`; empty vector = compatible.
+- `pairs()` keeps its own check, so switching the filter off affects scent and steering only.
+- It blocked 0 of 25,486 sampled pairs: it is dormant in populations up to 9000 s.
+
+**State and architecture**
+- `Organism.hurt` (float). `Organism.mate_scent` grows from 3 to 4 numbers (owner id).
+- `Physiology.trait_matrix` (N x K), rebuilt or synced like the other inherited columns. No per-pair allocations beyond temporary matrices.
+- All rates per simulated second. Save version 37; older saves rejected.
+- Settings page (Pheromones): new fields; add live-editable keys to `interventions.py`. Inspector: applied instinct weight, its four factors, recent damage; "Scent detected" reads `mate_scent`. Diagnostics: eligible, willing, steered counts and mean applied weight.
+- Set `instinct_pct = 50` in both `config.toml` and `factory.toml`.
+
+**Estimated overhead** (from the bench, not from built code): one search instead of two, and 8 pulses per emitter instead of 48, should save time in dense all-eligible populations (up to about 3 ms/tick at 300 in the synthetic worst case; much less normally). Compatibility matrix and mask about +0.1 ms/tick at 300. Per-tick owner check and damage decay negligible. Population changes will move ms/tick more than the code does.
+
+### Session 3C: reduced jaw damage investigation (approved scope, not started)
+- **Precondition:** Session 3B implemented and validated. All combat experiments use that code; the 3A combat numbers are not the baseline.
+- **Experiment:** several configurable `jaw_damage` levels (current 2.0; lower levels to be chosen at the start of 3C), one parameter at a time. `jaw_damage` is already a live setting.
+- **Measure:** predation mortality, population viability, reproductive success, armour selection pressure, nutritional profitability of predation.
+- **Question:** does lower jaw damage reduce excessive mortality without making predation evolutionarily unviable?
+- **Not approved:** `armour_upkeep` 0.15 -> 0.45. Audit evidence, for later reference: it lowered the share of 0.9-armour twins against 0.5 from 0.83 to 0.75; `armour_strength` 1 did similarly but more creatures died.
+- No persistence, no new inputs, no hunting or escape rules, no classes.
+
+### Potential unintended evolutionary incentives
+- Willingness now controls emission cost and whether the instinct applies: brains may toggle it to steer freely while still being ready on contact.
+- Scent marks only fed, willing adults, and every awake brain senses it, so it can serve as a prey cue.
+- Fading with fatigue and injury rewards sleeping; tired creatures rely on their own steering to find mates.
+- Less steering means less exposure to strikes but slower pairing.
+- Lower jaw damage (3C) weakens the payoff of attacking and may also reduce selection for armour; too low and predation may stop paying at all.
+
+### Validation plan: Session 3B
+1. **Controlled mechanics:** each factor at its endpoints and midpoints; s = 0 leaves turn and thrust untouched; 100% with no override; unwilling, sleeping, cooling, underfed, immature or suffocating owners never emit or are followed, including between searches and on the birth and death tick; lifetime; compatibility equals `genetic_gap` on random pairs; filter off leaves `pairs()` unchanged; unified search equals an exhaustive one; 10/30/60/120 Hz.
+2. **Regression:** with steering and emission taken out of the comparison, states match d6efe03 bit for bit; rerun `session1_tests.py`, `session2_tests.py`; feeding, memory, night vision, respiration, sleep untouched.
+3. **Fresh world 600 s:** births, inheritance and mutation rates, new inputs in range.
+4. **Save/load:** identical and continues identically for 30 s; version 36 rejected.
+5. **UI:** render settings and inspector; values match state.
+6. **Performance:** median of 5 alternating passes against d6efe03 for fresh, all-adult-scent, natural-after-240 s, and instinct 0.
+7. **Viability:** five seeds, 3000 s, against Session 2 (alive 109 / 65 / 58 / 14 / 99; births 1561 / 857 / 816 / 365 / 861 for seeds 42, 7, 1, 2, 3). Pass: no extinction, mean alive >= 80% of reference; look into any seed below 70% (seed 2 is fragile either way). If it fails, isolate by switching one mechanism at a time (validity, lifetime, strength, each override, filter).
+8. **Statistics:** births per eligible minute, wait to mate, applied weight and factors, invalid-trail share (should be 0), damage to eligible creatures.
+- Mechanics tests show correctness only. Claims about evolved mating behaviour need longer multi-seed runs with brains compared with and without the scent inputs.
+
+### Validation plan: Session 3C
+1. **Controlled:** damage per hit matches the formula at each level, at 10-120 Hz; live setting, inspector, save/load.
+2. **Regression:** at `jaw_damage` 2.0, identical to the Session 3B code.
+3. **Fresh-world evolution:** five seeds per level, at least 9000 s (preferably 30,000 s): kill share of deaths, population (mean, minimum, extinctions), births per creature, armour, attack and meat trends, meat share of intake, meat per strike energy. Include the `nodamage` variant as a reference for no predation.
+4. **Competition:** `s3a_combat.py` on post-3B populations for armour selection pressure and jaw payoff.
+5. **Viability:** 3000 s against the 3B result, same pass rule.
+- Judge "viable predation" by whether meat still returns more than its strike cost and attack does not collapse over the long runs.
+- Change one parameter per comparison.
+
+### Audit scripts (`audit_scripts/`)
+`s3a_common.py`, `s3a_evolve.py`, `s3a_observe.py`, `s3a_pursuit.py`, `s3a_combat.py`, `s3a_mating.py`, `s3a_report.py`, `s3a_history.py`. Snapshots and raw results were written to the session scratchpad (temporary). The mating prototype in `s3a_mating.py` replaces `Mating.steer` and will need updating after 3B.
 
 ## Redesign Session 2: sleep, fatigue, shelter (approved with the revised defaults)
 
@@ -273,5 +382,5 @@ Details and evidence: AUDIT.md, sections A1-A6 and the consolidated summary at i
 - A4 decisions: should brains perceive mate scent and threat traits; should steering skip ineligible trail owners or yield to danger?
 - A4 follow-ups (proposed, not run): see AUDIT.md A4
 - A6 decision: should sleep be sustained? See AUDIT.md A6 recommendations
-- "Excessive predation and armour saturation" has not been audited
+- "Excessive predation and armour saturation" audited in Session 3A
 - A5 decision: is generalism acceptable? If not, see AUDIT.md A5 design options and follow-ups (none implemented)
