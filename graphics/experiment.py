@@ -4,7 +4,7 @@ import sys
 from time import perf_counter
 import traceback
 import arcade
-from graphics.renderer import EvolutionWindow, phenotype_colour
+from graphics.renderer import EvolutionWindow, MODIFIERS, ARROWS, phenotype_colour
 from graphics.field_report import duration, sheet
 from graphics.visuals import THEME
 from simulation import species
@@ -29,6 +29,46 @@ class ExperimentWindow(EvolutionWindow):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.alert=not PREFERENCE.exists()
+        panel=self.width-self.PANEL
+        self.report_button=(panel+18,46,94,28)
+        self.sound_button=(panel+118,46,94,28)
+
+    def footer_buttons(self):
+        on=self.alert
+        return [('report',self.report_button,'Report   F3',THEME['button_bg'],THEME['text_primary']),
+                ('sound',self.sound_button,('Sound on' if on else 'Sound off')+'   F4',
+                 THEME['accent_mint_dim' if on else 'accent_amber_dim'],
+                 THEME['accent_mint' if on else 'accent_amber']),
+                *super().footer_buttons()]
+
+    def footer_click(self,name):
+        if name=='sound':
+            self.toggle_sound()
+        elif name=='report':
+            self.report()
+        else:
+            super().footer_click(name)
+
+    def toggle_sound(self):
+        self.alert=not self.alert
+        message='Extinction sound '+('on' if self.alert else 'off')
+        try:
+            if self.alert: PREFERENCE.unlink(missing_ok=True)
+            else: PREFERENCE.touch()
+        except OSError:
+            message+=' (this session only)'
+        self.notify(message)
+
+    def report(self):
+        if self.ended:
+            if 'failed' in self.report_status.lower():
+                self.world.survey.error=''
+                self.report_status=self._report(True)
+            self.notify(self.report_status)
+        else:
+            self.paused=True
+            self._refresh_title()
+            self.notify(self._report(False)+'   /   Space resumes')
 
     def _reset_world_state(self,world):
         super()._reset_world_state(world)
@@ -111,49 +151,26 @@ class ExperimentWindow(EvolutionWindow):
             self._end()
 
     def on_key_press(self,symbol,modifiers):
-        if symbol in (arcade.key.F10,arcade.key.F11,arcade.key.F12):
-            return super().on_key_press(symbol,modifiers)
-        if not self.editor and not self.browser:
-            if symbol==arcade.key.F4:
-                self.alert=not self.alert
-                message='Extinction sound '+('on' if self.alert else 'off')
-                try:
-                    if self.alert: PREFERENCE.unlink(missing_ok=True)
-                    else: PREFERENCE.touch()
-                except OSError:
-                    message+=' (this session only)'
-                self.notify(message)
+        held=modifiers & MODIFIERS
+        # Music, help and the open guide behave the same in every state.
+        passthrough=symbol in (arcade.key.F1,arcade.key.F10,arcade.key.F11,arcade.key.F12) or self.help_open
+        if not passthrough and not self.editor and not self.browser:
+            if symbol in (arcade.key.F3,arcade.key.F4):
+                if not held:
+                    self.report() if symbol==arcade.key.F3 else self.toggle_sound()
                 return
-            if symbol==arcade.key.F3:
-                if self.ended:
-                    if 'failed' in self.report_status.lower():
-                        self.world.survey.error=''
-                        self.report_status=self._report(True)
-                    self.notify(self.report_status)
-                else:
-                    self.paused=True
-                    self._refresh_title()
-                    self.notify(self._report(False)+'   /   Space resumes')
+            # Arrows pan the finished world; Shift + arrows (speed) stay blocked.
+            if self.ended and (held or symbol not in (arcade.key.TAB,arcade.key.ESCAPE,arcade.key.R,arcade.key.F9,
+                                             arcade.key.C,*ARROWS)):
                 return
-            if self.ended and symbol not in (arcade.key.TAB,arcade.key.ESCAPE,arcade.key.R,arcade.key.F9):
-                return
-            if self.ended and symbol==arcade.key.R:
+            if self.ended and symbol==arcade.key.R and not held:
                 self.paused=False
                 self.stats.open=False
         super().on_key_press(symbol,modifiers)
 
     def on_draw(self):
         super().on_draw()
-        if not (self.ended or self.browser or self.editor or self.stats.open or self.fast_view):
-            self.ui_camera.use()
-            x=self.width-self.PANEL-282
-            if self.hourly.due is not None:
-                x-=237
-            if x>400 and self.notice_until<=perf_counter():
-                arcade.draw_lbwh_rectangle_filled(x,12,270,30,THEME['card_bg'])
-                self._label('experiment_keys','F3  Report     F4  Extinction sound '+('on' if self.alert else 'off'),
-                            x+135,27,10,THEME['text_secondary'],False,'center')
-        if self.ended and not (self.browser or self.editor or self.stats.open):
+        if self.ended and not (self.help_open or self.browser or self.editor or self.stats.open):
             self.ui_camera.use()
             width=min(640,self.width-self.PANEL-16)
             x=(self.width-self.PANEL)/2
@@ -166,5 +183,5 @@ class ExperimentWindow(EvolutionWindow):
                 (65,'POPULATION EXTINCT',18,'accent_coral'),
                 (24,'Time survived   '+elapsed,15,'text_primary'),
                 (-17,self.report_status,11,'accent_mint'),
-                (-64,'Tab  Statistics      R  Restart      F9  Load      F4  Sound '+('on' if self.alert else 'off'),11,'text_secondary'))):
+                (-64,'Tab  Statistics      R  Restart      F9  Load      F1  Controls',11,'text_secondary'))):
                 self._label(('extinct',i),msg,x,y+offset,size,THEME[key],i<2,'center')

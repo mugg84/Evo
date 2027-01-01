@@ -12,6 +12,7 @@ from simulation.rest import sleep_rules
 from simulation.mating import Mating
 
 from graphics.visuals import THEME
+from graphics.tooltips import TEXTS
 
 # Section, key, label, numeric type, upper bound.
 PAGES = [
@@ -373,6 +374,17 @@ FIELDS = [item for _,cols in PAGES for col in cols for _,group in col for item i
 SWITCHES = {i for i,(_,_,_,kind,limit) in enumerate(FIELDS) if kind is int and limit == 1}
 
 
+TOOLTIP_WIDTH = 340
+
+
+def every_live_key():
+    """Keys that are live once their feature is active."""
+    from types import SimpleNamespace
+    from simulation.interventions import fields
+    return fields(SimpleNamespace(rest=True, daylight=SimpleNamespace(season_start=0), climate=True,
+                                  respiration=True, genetics=True, diet=True, web=True))
+
+
 def hit(rect, x, y):
     left, bottom, width, height = rect
     return left <= x < left + width and bottom <= y < bottom + height
@@ -382,6 +394,10 @@ class Settings:
     def __init__(self, config, width, height):
         self.live = False
         self.live_fields = set()
+        self.live_capable = set()  # Marked in the editor: could change in the current world.
+        self.mouse = (0, 0)
+        self.hover_field = None
+        self.rows = {}
         self.base = config
         self.width, self.height = width, height
         self.cache = {}
@@ -431,6 +447,7 @@ class Settings:
                     for _ in group:
                         pad = min(6,row*.1)
                         self.boxes[index]=(x+cw-bw-16,top-row+pad,bw,row-2*pad)
+                        self.rows[index]=(x+8,top-row,cw-16,row)
                         self.indices[page].append(index)
                         self.pages.append(page)
                         index += 1
@@ -441,10 +458,14 @@ class Settings:
                         for i,name in enumerate(("Start simulation","Restart","Save as default",
                                                 "Restore defaults","Restore factory settings","Cancel"))}
 
-    def allow_live(self,world):
+    def mark_live(self,world):
         from simulation.interventions import fields
         allowed=fields(world)
-        self.live_fields={i for i,(section,key,*_) in enumerate(FIELDS) if (section,key) in allowed}
+        self.live_capable={i for i,(section,key,*_) in enumerate(FIELDS) if (section,key) in allowed}
+
+    def allow_live(self,world):
+        self.mark_live(world)
+        self.live_fields=set(self.live_capable)
         x,y,w,h=self.tools['Import']
         self.tools['Edit live']=(x-134,y,w,h)
 
@@ -466,9 +487,12 @@ class Settings:
             self.page = self.pages[index]
         self.focus = index
         self.replace = True
+        self.hover_field = None
         self.notice = self.error = ""
 
     def hover(self,x,y):
+        self.mouse = (x,y)
+        self.hover_field = next((i for i in self.indices[self.page] if hit(self.rows[i],x,y)),None)
         self.hover_box = next((i for i in self.indices[self.page] if (not self.live or i in self.live_fields) and hit(self.boxes[i],x,y)),None)
         self.hover_button = next((k for k,r in self.buttons.items() if hit(r,x,y)),None)
 
@@ -643,9 +667,13 @@ class Settings:
             x,y,width,height=rect
             fill(*rect,THEME["button_bg"])
             self.label(action,action,x+width/2,bar,12,THEME["accent_mint"],True,True)
-        if self.width>=1330:
-            self.label("hint","Highlighted fields apply to the current world" if self.live else "Tab moves between fields    •    F9 loads a save",
-                       left+330,bar,12,THEME["text_secondary"])
+        x=left+(250 if h>=720 else 210)
+        legend=(("live","Changes during this run" if self.live else "Can change during a run"),
+                ("locked" if self.live else "fixed","Locked until a new world" if self.live else "Needs a new world"))
+        for tag,text in legend:
+            fill(x,bar-6,4,12,THEME[{"live":"live_setting","locked":"text_muted","fixed":"text_primary"}[tag]])
+            self.label(("legend",tag),text,x+11,bar,11,THEME["text_secondary"])
+            x+=205
         for i,(x,y,w,th) in enumerate(self.tabs):
             active = self.page==i
             fill(x,y,w,th,THEME["button_bg"] if active else THEME["card_bg"])
@@ -666,7 +694,8 @@ class Settings:
             field = FIELDS[i][2]
             left_edge = x+w+32-(content_w-self.gap)/2
             locked=self.live and i not in self.live_fields
-            ink="text_muted" if locked else "accent_mint" if self.live else "text_primary"
+            live=i in (self.live_fields if self.live else self.live_capable)
+            ink="text_muted" if locked else "live_setting" if live else "text_primary"
             self.label(("field",i),field,left_edge,y+bh/2,small,THEME[ink])
             switch=i in SWITCHES
             enabled=switch and self.values[i]=='1'
@@ -675,6 +704,8 @@ class Settings:
             fill(x,y,w,bh,THEME["panel_bg"] if locked else bg)
             border=THEME["accent_mint" if active else "input_hover_border" if hover else "input_border"]
             outline(x,y,w,bh,border,2 if active else 1)
+            if live:
+                fill(x,y,4,bh,THEME["live_setting"])
             self.label(("value",i),value,x+w/2,y+bh/2,small,THEME["text_muted" if locked else "accent_mint" if enabled else "text_primary"],True,True)
         hints = {
             "Perception":"Awake creatures eat recognised food on contact. Recall requires sensory memory. Zero uses current sight or smell only.",
@@ -689,7 +720,7 @@ class Settings:
         note=self.error or self.notice or hints.get(PAGES[self.page][0],
             "Start simulation uses your edits in a new world. Restart uses the previous settings.")
         if self.live:
-            note=self.error or self.notice or "Green fields affect this run. Grey fields are locked. Enter applies edits. Esc cancels."
+            note=self.error or self.notice or "Blue fields affect this run. Grey fields are locked. Enter applies edits. Esc cancels."
         self.label("message",note,left,self.bottom-26 if h>=720 else 61,12 if self.width>=1080 else 10,
                    THEME["accent_coral" if self.error else "text_secondary"])
         # Action buttons
@@ -707,6 +738,55 @@ class Settings:
                 outline(bx, by, bw, bh, THEME["input_hover_border"] if hovered else THEME["card_border"], 1)
             caption = {"Restore factory settings":"Factory settings"}.get(name,name)
             self.label(name,caption,bx+bw/2,by+bh/2,min(13, max(9,int(bw/15))),fg,center=True,bold=True)
+        if self.hover_field in self.indices[self.page]:
+            self.draw_tooltip(self.hover_field)
+
+    def status(self,i):
+        """When an edit to this field can take effect, for its tooltip."""
+        section,key=FIELDS[i][:2]
+        if key=='simulation_speed':
+            return 'Applies to new runs. Use Shift+↑ / Shift+↓ during a run.'
+        if i in (self.live_fields if self.live else self.live_capable):
+            return 'Can change during a run.'
+        if (section,key) in every_live_key():
+            return 'Live only when its feature is on. In this world it needs a new run.'
+        return 'Takes effect in a new world (Start simulation).'
+
+    def tooltip_layout(self,i):
+        section,key,title=FIELDS[i][:3]
+        live=i in (self.live_fields if self.live else self.live_capable)
+        parts=((('tip_title',i),title,THEME["text_primary"],True),
+               (('tip_body',i),TEXTS[section,key],THEME["text_secondary"],False),
+               (('tip_status',i,live),self.status(i),THEME["live_setting" if live else "text_muted"],False))
+        width=min(TOOLTIP_WIDTH,self.width-24)
+        texts=[]
+        for tag,text,color,bold in parts:
+            if tag not in self.cache:
+                self.cache[tag]=arcade.Text(text,0,0,color,11,width=width-24,multiline=True,
+                                            anchor_y="top",font_name="Arial",bold=bold)
+            obj=self.cache[tag]
+            if obj.text!=text:
+                obj.text=text
+            texts.append(obj)
+        height=sum(t.content_height for t in texts)+12*2+6*2
+        row_y,row_height=self.rows[i][1],self.rows[i][3]
+        x=max(8,min(self.mouse[0]+14,self.width-width-8))
+        # Below the hovered row, or above it when there is no room, so the value stays visible.
+        y=row_y-4-height
+        if y<8:
+            y=min(row_y+row_height+4,self.height-height-8)
+        return (x,y,width,height),texts
+
+    def draw_tooltip(self,i):
+        rect,texts=self.tooltip_layout(i)
+        x,y,width,height=rect
+        arcade.draw_lbwh_rectangle_filled(*rect,THEME["tooltip_bg"])
+        arcade.draw_lbwh_rectangle_outline(*rect,THEME["input_hover_border"],1)
+        top=y+height-12
+        for obj in texts:
+            obj.position=(round(x+12),round(top))
+            obj.draw()
+            top-=obj.content_height+6
 
     def file_action(self,action):
         self.select(None)

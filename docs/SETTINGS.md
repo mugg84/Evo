@@ -5,7 +5,8 @@ upper bounds) and `simulation/interventions.fields()` (live-editable keys, for a
 
 - **Saved** is the effective value from `config.toml` at this commit, including module defaults for missing keys. "Save as default" in the app rewrites it, so it can differ on another machine.
 - **Factory** is the effective value from `factory.toml` plus module defaults.
-- **Live** means it can be changed in a running world; everything else needs a new world.
+- **Live** means it can be changed in a running world; everything else needs a new world. The settings editor marks these
+  blue for the current world, and hovering a field shows its explanation (`graphics/tooltips.py`).
 - "—" means the key is not present in that layer. "Max" is the editor upper bound; simulation code applies the constraints listed in MECHANICS.md.
 
 ## [world]

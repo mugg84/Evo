@@ -1,10 +1,38 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Session 5A (interface and usability): implemented, tested and committed locally, not pushed** (2027-01-01). Session 5B is not started and needs approval.
 - **Session 4B (final validation and documentation of Evolution 1.0): done and committed locally, not pushed** (2027-01-01). Session 4A is committed as `b6cd7cc`, not pushed. No 1.0 tag yet.
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Session 5A: interface and usability (2027-01-01, committed)
+
+No simulation code, config or save format changed (`simulation/` is untouched).
+
+### Changes
+- **Sidebar:** F3 Report and F4 Sound on/off are buttons at its foot with a `Controls & help F1` button; the floating bar is gone. Cards are tighter and drop from the bottom of the priority list on short windows (genes, digestion, habitat bar, combat); five shortcut hints are reserved first
+- **Window:** `graphics/screen.py` sizes and places the window inside the area above the taskbar, title bar included. Before, it was 7 px too tall on a 1920x1080 screen. Still not resizable
+- **Keys:** arrows move the camera, Shift+Up/Down change speed (also in fast view and Statistics), C fits the world. Ctrl, Alt, Windows and unlisted Shift combinations do nothing. Typing a save name or a setting triggers no shortcut
+- **F1 guide** (`graphics/help.py`): all keys and mouse controls by category; the simulation waits while it is open
+- **Settings:** fields that can change in the current world are blue with a bar, in both editor modes, with a legend. Hover any row for a tooltip (`graphics/tooltips.py`, all 198 settings) that says when an edit takes effect
+- Extinct state: arrows and C now work on the finished world; simulation keys stay blocked
+
+### Validation
+| Check | Result |
+|---|---|
+| `session5a_tests.py [SHOTS]` (new; opens windows, writes only to temp): fit, keys, buttons, help, tooltips, layout at 1920x1080, 1366x768, 1280x800, 1280x720 | pass |
+| `session1_tests.py` / `session2_tests.py` / `session3b_tests.py` / `session3c_tests.py` (e023165) | 41 / 115 / pass / 25 pass |
+| `session4a_tests.py` (2eb35f0; window test updated for the new keys and window size) / `session4b_checks.py` | 73 pass / pass |
+| `session3b_compare.py regress` (d6efe03), `session1_world.py`, `session2_world.py` (seed 42, 1200 s) | pass |
+
+- Screenshots of every screen were checked; saves, reports and config files are byte-identical before and after
+- Screen sizes were simulated by shrinking the free desktop area on a 1920x1032 work area at 100% scaling. Display scaling above 100% is covered by arithmetic only, not on a real scaled screen
+- Not done: manual play by hand, benchmarks (no simulation change)
+
+### For Session 5B (not started)
+- `reports/Evolution-CSV-Analyser` is outside git (`reports/` is ignored), so changes to it will not be committed
 
 ## Redesign Session 4B: final validation and documentation (2027-01-01, committed)
 

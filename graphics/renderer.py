@@ -5,10 +5,11 @@ from time import perf_counter
 
 import arcade
 import zlib
-from pyglet.window.key import KeyStateHandler
 
 from graphics.landscape import terrain_image, shelter_image, heat_image, TEMPERATURES, HEAT_COLORS
+from graphics.help import Help
 from graphics.inspector import Inspector
+from graphics import screen
 from graphics.saves import SaveBrowser, SaveName, Hourly
 from simulation import checkpoint
 
@@ -48,6 +49,17 @@ TINTS = tuple(
 )
 
 
+ARROWS = (arcade.key.UP, arcade.key.DOWN, arcade.key.LEFT, arcade.key.RIGHT)
+# Lock keys (Caps, Num, Scroll) are deliberately absent.
+MODIFIERS = (arcade.key.MOD_SHIFT | arcade.key.MOD_CTRL | arcade.key.MOD_ALT |
+             arcade.key.MOD_WINDOWS | arcade.key.MOD_COMMAND | arcade.key.MOD_OPTION)
+MODIFIER_KEYS = (arcade.key.LSHIFT, arcade.key.RSHIFT, arcade.key.LCTRL, arcade.key.RCTRL,
+                 arcade.key.LALT, arcade.key.RALT, arcade.key.LWINDOWS, arcade.key.RWINDOWS,
+                 arcade.key.LCOMMAND, arcade.key.RCOMMAND)
+HINTS = (("Space", "Pause / resume"), ("Arrows", "Move camera"), ("Shift ↑ ↓", "Speed"),
+         ("C", "Fit world"), ("F5 / F9", "Save / load"))
+
+
 class EvolutionWindow(arcade.Window):
     PANEL = 230
     SPEEDS = (0.25, 0.5, 1, 2, 4, 8, 12, 20, 40)
@@ -55,8 +67,9 @@ class EvolutionWindow(arcade.Window):
     ORGANISM_SPRITE_SCALE = 0.34
     NUCLEUS_SPRITE_SCALE = 0.24
     NUCLEUS_FORWARD_OFFSET = 2.6
-    PAN_SPEED = 600  # Screen pixels per second with Shift + arrows.
+    PAN_SPEED = 600  # Screen pixels per second with the arrow keys.
     CULL_MARGIN = 64  # World units; wider than any creature or food sprite.
+    FOOTER_TOP = 74  # Sidebar buttons occupy the space below this height.
 
     def __init__(self, create_world: Callable[[dict], World], config: dict):
         self.run_config = config
@@ -66,15 +79,16 @@ class EvolutionWindow(arcade.Window):
         if not 0.25 <= speed <= 40:
             raise ValueError("Set simulation_speed in config.toml between 0.25 and 40.")
         interval = 1.0 / max_fps
-        screen_width, screen_height = arcade.get_display_size()
-        super().__init__(
-            min(max(1200, world.width + self.PANEL), screen_width - 40),
-            min(max(720, world.height), screen_height - 80),
-            "Evolution",
-            draw_rate=interval,
-            update_rate=interval,
-            center_window=True,
-        )
+        import pyglet
+        scale = pyglet.display.get_display().get_default_screen().get_scale()
+        (width, height), position = screen.place(world.width + self.PANEL, world.height,
+                                                 screen.work_area(), screen.frame_margins(), scale)
+        super().__init__(width, height, "Evolution", draw_rate=interval, update_rate=interval)
+        self.set_location(*position)
+        self.help_open = False
+        self.help = Help()
+        self._hover_button = None
+        self._arrows = set()  # Arrow keys pressed without modifiers and still held.
         self.fast_view = False
         self.heatmap = False
         self.inspector = Inspector()
@@ -97,9 +111,7 @@ class EvolutionWindow(arcade.Window):
         self.camera_ctrl = self._new_camera(world)
         self._panning = False
         self._view = None
-        self._held = KeyStateHandler()
         self._pan_time = perf_counter()
-        self.push_handlers(self._held)
 
         # Visual assets, motion tracker, and pooled SpriteLists
         self.assets = AssetLibrary(arcade)
@@ -126,8 +138,10 @@ class EvolutionWindow(arcade.Window):
         self.stats_button = (panel_x + 124, self.height - 42, 88, 28)
         self.settings_button = (panel_x + 124, self.height - 84, 88, 30)
         self._settings_hovered = False
+        self.help_button = (panel_x + 18, 12, 194, 28)
 
         self.editor: Settings | None = Settings(config, self.width, self.height)
+        self.editor.mark_live(world)
         from graphics.background_music import BackgroundMusic
         self._background_music = BackgroundMusic()
         self._refresh_title()
@@ -138,11 +152,9 @@ class EvolutionWindow(arcade.Window):
     def _pan_keys(self):
         now = perf_counter()
         elapsed, self._pan_time = min(.1, now-self._pan_time), now
-        keys, key = self._held, arcade.key
-        if not (keys[key.LSHIFT] or keys[key.RSHIFT]):
-            return
-        x = int(keys[key.RIGHT]) - int(keys[key.LEFT])
-        y = int(keys[key.UP]) - int(keys[key.DOWN])
+        keys, key = self._arrows, arcade.key
+        x = (key.RIGHT in keys) - (key.LEFT in keys)
+        y = (key.UP in keys) - (key.DOWN in keys)
         if x or y:
             self.inspector.follow = False
             step = self.PAN_SPEED*elapsed
@@ -236,6 +248,20 @@ class EvolutionWindow(arcade.Window):
         self.notice = message
         self.notice_until = perf_counter() + 4
 
+    def toggle_help(self):
+        self.help_open = not self.help_open
+        self._panning = False
+        self._arrows.clear()
+        self._refresh_title()  # Restart speed measurement; the clock waits while open.
+
+    def footer_buttons(self):
+        """(name, rectangle, caption, background, ink) for the buttons at the sidebar's foot."""
+        return [("help", self.help_button, "Controls & help     F1", THEME["button_bg"], THEME["text_primary"])]
+
+    def footer_click(self, name):
+        if name == "help":
+            self.toggle_help()
+
     def load_selected(self):
         if not self.browser.files:
             return
@@ -262,10 +288,16 @@ class EvolutionWindow(arcade.Window):
         if self.editor:
             self.editor.hover(x, y)
             self._settings_hovered = False
+            self._hover_button = None
         else:
             self._settings_hovered = hit(self.settings_button, x, y)
+            self._hover_button = next((name for name, rect, *_ in self.footer_buttons() if hit(rect, x, y)), None)
 
     def on_mouse_press(self, x, y, button, modifiers):
+        if self.help_open:
+            if button == arcade.MOUSE_BUTTON_LEFT and self.help.closes(x, y, self.width, self.height):
+                self.toggle_help()
+            return
         if self.browser:
             if button == arcade.MOUSE_BUTTON_LEFT:
                 self.browser.click(x, y)
@@ -287,9 +319,15 @@ class EvolutionWindow(arcade.Window):
         if button == arcade.MOUSE_BUTTON_LEFT and hit(self.settings_button, x, y):
             self._panning = False
             self.editor = Settings(self.run_config, self.width, self.height)
+            self.editor.mark_live(self.world)
             self._refresh_title()
             return
         if button == arcade.MOUSE_BUTTON_LEFT:
+            for name, rect, *_ in self.footer_buttons():
+                if hit(rect, x, y):
+                    self._panning = False
+                    self.footer_click(name)
+                    return
             if not self.camera_ctrl.is_in_world_view(x, y):
                 if self.inspector.uid:
                     self.inspector.click(x, y)
@@ -303,7 +341,7 @@ class EvolutionWindow(arcade.Window):
             self._panning = True
 
     def on_mouse_drag(self, x, y, dx, dy, buttons, modifiers):
-        if self._panning and not self.editor:
+        if self._panning and not (self.editor or self.help_open):
             self.inspector.follow = False
             self.camera_ctrl.pan(dx, dy)
 
@@ -311,6 +349,8 @@ class EvolutionWindow(arcade.Window):
         self._panning = False
 
     def on_mouse_scroll(self, x, y, scroll_x, scroll_y):
+        if self.help_open:
+            return
         if self.fast_view and not (self.editor or self.browser or self.stats.open):
             return
         if self.browser:
@@ -323,18 +363,49 @@ class EvolutionWindow(arcade.Window):
                 self.camera_ctrl.zoom_at(x, y, scroll_y)
 
     def on_text(self, text):
+        if self.help_open:
+            return
         if isinstance(self.browser,SaveName):
             self.browser.text(text)
         elif self.editor and not self.browser:
             self.editor.text(text)
 
+    def on_key_release(self, symbol, modifiers):
+        self._arrows.discard(symbol)
+
+    def on_deactivate(self):
+        self._arrows.clear()
+
+    def change_speed(self, faster):
+        if faster:
+            self.speed = next((v for v in self.SPEEDS if v > self.speed), self.SPEEDS[-1])
+        else:
+            self.speed = next((v for v in reversed(self.SPEEDS) if v < self.speed), self.SPEEDS[0])
+        self._refresh_title()
+
     def on_key_press(self, symbol, modifiers):
-        if symbol in (arcade.key.F10, arcade.key.F11, arcade.key.F12):
+        held = modifiers & MODIFIERS
+        if symbol in MODIFIER_KEYS:
+            self._arrows.clear()
+            return
+        # Shift + arrows (speed) and Shift + Tab (previous field) are the only combinations.
+        if held and not (held == arcade.key.MOD_SHIFT and
+                         symbol in (arcade.key.UP, arcade.key.DOWN, arcade.key.TAB)):
+            return
+        if symbol == arcade.key.F1 and not held:
+            self.toggle_help()
+            return
+        if symbol in (arcade.key.F10, arcade.key.F11, arcade.key.F12) and not held:
             action = {arcade.key.F10: 0, arcade.key.F11: -1, arcade.key.F12: 1}[symbol]
             self.notify(self._background_music.control(action))
             return
+        if self.help_open:
+            if symbol == arcade.key.ESCAPE:
+                self.toggle_help()
+            return
         if self.browser:
-            self.browser.key(symbol)
+            if not held:
+                self.browser.key(symbol)
             return
         if symbol == arcade.key.F9:
             self._panning = False
@@ -357,7 +428,16 @@ class EvolutionWindow(arcade.Window):
                 self.notify(f"Save failed. {str(exc)[:65]}")
             return
         if self.editor:
-            self._action(self.editor.key(symbol, modifiers))
+            if not held or symbol == arcade.key.TAB:
+                self._action(self.editor.key(symbol, modifiers))
+            return
+        if held:
+            if symbol in (arcade.key.UP, arcade.key.DOWN):
+                self.change_speed(symbol == arcade.key.UP)
+            return
+        if symbol in ARROWS:
+            if not (self.fast_view or self.stats.open):
+                self._arrows.add(symbol)
             return
         if symbol == arcade.key.F8 or (symbol == arcade.key.ESCAPE and self.fast_view and not self.stats.open):
             self.stats.open = False
@@ -527,9 +607,6 @@ class EvolutionWindow(arcade.Window):
                 self.run_config["terrain"]["movement"] = 1
                 self.notify("Terrain motion enabled. Space resumes this branch.")
             return
-        if (modifiers & arcade.key.MOD_SHIFT and not (self.fast_view or self.stats.open)
-                and symbol in (arcade.key.UP, arcade.key.DOWN, arcade.key.LEFT, arcade.key.RIGHT)):
-            return  # Held keys pan the map; see _pan_keys.
         if symbol == arcade.key.SPACE:
             self.paused = not self.paused
         elif symbol == arcade.key.R:
@@ -538,16 +615,12 @@ class EvolutionWindow(arcade.Window):
             self.inspector.follow = False
             self.camera_ctrl.reset()
             return
-        elif symbol in (arcade.key.UP, arcade.key.RIGHT):
-            self.speed = next((v for v in self.SPEEDS if v > self.speed), self.SPEEDS[-1])
-        elif symbol in (arcade.key.DOWN, arcade.key.LEFT):
-            self.speed = next((v for v in reversed(self.SPEEDS) if v < self.speed), self.SPEEDS[0])
         else:
             return
         self._refresh_title()
 
     def on_update(self, delta_time: float):
-        if self.browser or self.editor or self.paused:
+        if self.help_open or self.browser or self.editor or self.paused:
             return
         if self.world.survey.features != schema(self.world):
             recording = bool(self.world.survey.path)
@@ -878,6 +951,7 @@ class EvolutionWindow(arcade.Window):
         outline(bx, by, bw, bh, btn_border, 1)
         self._label("settings", "Settings", bx + bw * 0.5, by + bh * 0.5, 10, THEME["text_primary"], bold=True, anchor_x="center")
 
+        self._draw_footer()
         if self.inspector.uid:
             self.inspector.draw(self)
             return
@@ -896,10 +970,16 @@ class EvolutionWindow(arcade.Window):
 
         # Metric cards
         top_cursor = self.height - 102
-        compact = self.height < 640
-        card_gap = 10 if not compact else 7
-        metric_h = 68 if not compact else 54
-        speed_h = 84 if not compact else 68
+        compact = self.height < 860
+        card_gap = 8 if not compact else 7
+        metric_h = 62 if not compact else 54
+        speed_h = 78 if not compact else 68
+        # Shortcut hints stay visible whenever the fixed cards leave room for them.
+        floor = self.FOOTER_TOP + 8
+        core = 3*(metric_h+card_gap) + speed_h + card_gap
+        hints = top_cursor - core - floor >= 106
+        if hints:
+            floor += 106
 
         metrics = (
             ("POPULATION", f"{len(self.world.organisms):,}", THEME["text_primary"]),
@@ -924,8 +1004,8 @@ class EvolutionWindow(arcade.Window):
         top_cursor = cy - card_gap
 
         # Compact Camera Zoom card
-        zoom_h = 44 if not compact else 36
-        if top_cursor - zoom_h >= 12:
+        zoom_h = 40 if not compact else 36
+        if top_cursor - zoom_h >= floor:
             cy = top_cursor - zoom_h
             fill(card_x, cy, card_w, zoom_h, THEME["card_bg"])
             outline(card_x, cy, card_w, zoom_h, THEME["card_border"], 1)
@@ -934,88 +1014,99 @@ class EvolutionWindow(arcade.Window):
             top_cursor = cy - card_gap
 
         # Live means of the six inherited multipliers, relative to the configured base.
-        if self.world.genetics and top_cursor >= 155:
+        if self.world.genetics and top_cursor - 138 >= floor:
             population = self.world.organisms
             values = zip(*(o.body.genes for o in population))
             means = [sum(column) / len(population) for column in values]
-            bottom = top_cursor - 150
-            fill(card_x, bottom, card_w, 150, THEME["card_bg"])
-            outline(card_x, bottom, card_w, 150, THEME["card_border"], 1)
+            bottom = top_cursor - 138
+            fill(card_x, bottom, card_w, 138, THEME["card_bg"])
+            outline(card_x, bottom, card_w, 138, THEME["card_border"], 1)
             self._label("genes_title", "MEAN GENES", card_x + 12, top_cursor - 17, 9,
                         THEME["accent_mint"], bold=True)
             for i, name in enumerate(("Size", "Muscle", "Senses", "Field of vision", "Agility", "Aspect")):
-                y = top_cursor - 39 - i * 19
+                y = top_cursor - 36 - i * 18
                 self._label(("gene", i), name, card_x + 12, y, 10, THEME["text_secondary"])
                 value = f"{means[i]:.3f}" if means else "—"
                 self._label(("mean", i), value, card_x + card_w - 12, y, 10,
                             THEME["text_primary"], bold=True, anchor_x="right")
             top_cursor = bottom - card_gap
 
-        if self.world.diet and top_cursor >= 110:
+        if self.world.diet and top_cursor - 92 >= floor:
             population = self.world.organisms
             means = [sum(v) / len(population) for v in zip(*(o.digestion for o in population))]
-            bottom = top_cursor - 104
-            fill(card_x, bottom, card_w, 104, THEME["card_bg"])
-            outline(card_x, bottom, card_w, 104, THEME["card_border"], 1)
+            bottom = top_cursor - 92
+            fill(card_x, bottom, card_w, 92, THEME["card_bg"])
+            outline(card_x, bottom, card_w, 92, THEME["card_border"], 1)
             self._label("diet_title", "MEAN DIGESTION", card_x + 12, top_cursor - 17,
                         9, THEME["accent_mint"], bold=True)
             for i, name in enumerate(("Algae", "Fruit", "Fungi")):
-                y = top_cursor - 42 - i * 23
+                y = top_cursor - 38 - i * 20
                 self._label(("diet", i), name, card_x + 12, y, 10, THEME["text_secondary"])
                 value = f"{means[i]:.1%}" if means else "—"
                 self._label(("eff", i), value, card_x + card_w - 12, y, 10,
                             THEME["text_primary"], bold=True, anchor_x="right")
             top_cursor = bottom - card_gap
 
-        if top_cursor >= 187 or 50 <= top_cursor < 132:
+        if top_cursor - 36 >= floor:
             for i in range(32):
                 fill(card_x + i*card_w/32, top_cursor-13, card_w/32+0.5, 7,
                      PALETTE[round(i*100/31)])
             for i, (name, anchor) in enumerate((("Land", "left"), ("Mixed", "center"), ("Water", "right"))):
                 self._label(("phenotype", i), name, card_x + i*card_w/2, top_cursor-27,
                             9, THEME["text_secondary"], anchor_x=anchor)
-            top_cursor -= 45
+            top_cursor -= 40
 
         web = self.world.web
-        if web and top_cursor >= 154:
+        if web and top_cursor - 20 >= floor:
             self._label("combat", f"Strikes {web.strikes}   Kills {web.kills}", card_x, top_cursor-10,
                         9, THEME["accent_mint"], bold=True)
-            if top_cursor >= 173:
+            if top_cursor - 36 >= floor:
                 self._label("carrion", f"Carcasses {len(web.remains)}   Meals {web.meals}",
                             card_x, top_cursor-28, 9, THEME["text_secondary"])
         # Bottom controls legend
-        if self.height >= 640 and top_cursor >= 132:
-            legend_top = 122
+        if hints:
+            legend_top = floor - 22
             arcade.draw_line(card_x, legend_top + 12, self.width - pad, legend_top + 12, THEME["panel_divider"], 1)
-            hints = (
-                ("Space", "Pause / resume"),
-                ("F5 / F6", "Quick / named"),
-                ("Arrows", "Speed / Shift pan"),
-                ("Wheel / Drag", "Zoom / pan"),
-                ("C", "Reset camera"),
-                ("F7 / F9", "Auto / load"),
-            )
-            for idx, (key_txt, desc_txt) in enumerate(hints):
-                hy = legend_top - idx * 22
+            for idx, (key_txt, desc_txt) in enumerate(HINTS):
+                hy = legend_top - idx * 18
                 self._label(("hk", idx), key_txt, card_x, hy, 9, THEME["text_secondary"], bold=True)
                 self._label(("hd", idx), desc_txt, card_x + 82, hy, 9, THEME["text_muted"])
 
+    def _draw_footer(self):
+        for name, rect, caption, background, ink in self.footer_buttons():
+            x, y, width, height = rect
+            arcade.draw_lbwh_rectangle_filled(*rect, background)
+            border = THEME["input_hover_border"] if self._hover_button == name else THEME["card_border"]
+            arcade.draw_lbwh_rectangle_outline(*rect, border, 1)
+            self._label(("footer", name), caption, x + width/2, y + height/2, 9, ink, bold=True, anchor_x="center")
+
     def on_draw(self):
+        if self.help_open:
+            self._arrows.clear()
+            self.ui_camera.use()
+            self.clear(color=THEME["bg_clear"])
+            self.help.draw(self.width, self.height)
+            return
         if self.browser:
+            self._arrows.clear()
             self.clear(color=THEME["bg_clear"])
             self.ui_camera.use()
             self.browser.draw()
             return
         self._draw_scene()
+        noticing = perf_counter() < self.notice_until
         if self.hourly.due is not None and not self.editor and not self.stats.open:
             self.ui_camera.use()
             x = self.width-self.PANEL-238
-            arcade.draw_lbwh_rectangle_filled(x,12,226,30,THEME["card_bg"])
-            self._label("hourly",self.hourly.label(perf_counter()),x+10,27,10,
+            y = 56 if noticing else 12  # Clear of the notice bar on narrow windows.
+            arcade.draw_lbwh_rectangle_filled(x,y,226,30,THEME["card_bg"])
+            self._label("hourly",self.hourly.label(perf_counter()),x+10,y+15,10,
                         THEME["accent_coral" if self.hourly.failed else "accent_mint"],True)
-        if perf_counter() < self.notice_until:
+        if noticing:
             self.ui_camera.use()
-            arcade.draw_lbwh_rectangle_filled(12, 10, min(self.width-24, 700), 40, THEME["card_bg"])
+            # Never cover the sidebar and its buttons.
+            room = self.width if self.editor or self.stats.open or self.fast_view else self.width-self.PANEL
+            arcade.draw_lbwh_rectangle_filled(12, 10, min(room-24, 700), 40, THEME["card_bg"])
             self._label("notice", self.notice, 24, 30, 11, THEME["accent_mint"], True)
 
     def _draw_fast_view(self):
@@ -1030,14 +1121,16 @@ class EvolutionWindow(arcade.Window):
             (67, f"{len(w.organisms):,} alive", 32, "text_primary"),
             (15, f"{len(w.food):,} food     /     {seconds//3600:02}:{seconds//60%60:02}:{seconds%60:02} simulated", 15, "text_secondary"),
             (-42, f"{measured}     /     {self.speed:g}x target", 18, "accent_cyan"),
-            (-120, "F8   Return to map      Space   Pause / resume      Arrows   Speed", 12, "text_secondary"),
-            (-150, "Tab   Statistics      F5   Quick save      F6   Named save", 11, "text_muted"),
+            (-120, "F8   Return to map      Space   Pause / resume      Shift + ↑ ↓   Speed", 12, "text_secondary"),
+            (-150, "Tab   Statistics      F5   Quick save      F6   Named save      F1   Controls", 11, "text_muted"),
         )
         for offset,text,size,colour in rows:
             self._label(("fast",offset),text,x,y+offset,size,THEME[colour],offset>30,anchor_x="center")
 
     def _draw_scene(self):
         self.clear(color=THEME["bg_clear"])
+        if self.editor or self.stats.open or self.fast_view:
+            self._arrows.clear()
         if self.editor:
             self.ui_camera.use()
             self.editor.draw()

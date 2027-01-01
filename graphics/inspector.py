@@ -520,7 +520,8 @@ class Inspector:
             if action:
                 self.controls.append((rect, action))
         rows = list(self.visible_rows(win.world, getattr(win, "vision_cells", None)))
-        slots = max(1, int((y-92)//23))
+        # Rows and the scroll hint stay above the sidebar's buttons.
+        slots = max(1, int((y-92-win.FOOTER_TOP+18)//23))
         self.limit = max(0, len(rows)-slots)
         self.offset = min(self.limit, self.offset)
         for i, row in enumerate(rows[self.offset:self.offset+slots]):
@@ -542,4 +543,4 @@ class Inspector:
             label(('key', i), name, x+3, cy, DIM if value else MINT, not value)
             label(('val', i), value, x+width-3, cy, WHITE, False, 'right')
         if self.limit:
-            label('scroll', 'Scroll here for more', x, 17, DIM)
+            label('scroll', 'Scroll here for more', x, win.FOOTER_TOP+12, DIM)

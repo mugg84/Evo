@@ -60,14 +60,21 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 
 | Module | Responsibility |
 |---|---|
-| `experiment.py` | Window subclass: extinction handling, live edits, F3 report, F4 sound |
-| `renderer.py` | Main window: tick scheduling, drawing, keys, camera |
+| `experiment.py` | Window subclass: extinction handling, live edits, F3 report and F4 sound with their sidebar buttons |
+| `renderer.py` | Main window: tick scheduling, drawing, sidebar, keys, camera |
+| `screen.py` | Fits the window above the taskbar |
+| `help.py` | F1 controls guide |
+| `tooltips.py` | Hover text for every setting |
 | `visuals.py` | Sprites, theme, camera controller, motion animation |
 | `landscape.py` | Terrain, shelter and heat map images |
 | `settings.py` | Settings editor (draft only) |
 | `saves.py` | Load browser, save naming, hourly autosave |
 | `inspector.py`, `statistics.py`, `field_report.py` | Creature inspector, charts, PNG report |
 | `background_music.py` | Music keys F10-F12 |
+
+**Controls.** The F1 guide (`graphics/help.py`) is the full list. Arrows move the camera; Shift + Up / Down change speed.
+Every shortcut ignores Ctrl, Alt and Windows combinations; Shift counts only for Shift + Up / Down and Shift + Tab.
+While a save name or a setting is being typed, only F1, the music keys and (in Settings) F9 still act.
 
 Unused by the application: `graphics/presets.py`, `graphics/simulation/` (old copy of the simulation),
 `graphics/terrain.py` and `graphics/weather.py` (used only by `demo_phase2.py`), `graphics/renderer.py.music-backup`.

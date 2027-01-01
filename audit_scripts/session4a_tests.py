@@ -278,13 +278,18 @@ def window(shots):
 
     cfg = config(SIZES[2], fungi_moisture_range=40.)
     win = ExperimentWindow(create_world, copy.deepcopy(BASE))
-    check('default window size', (win.width, win.height) == (1630, 1000), f'{win.width}x{win.height}')
+    # The wanted 1630 x 1000, reduced to what fits above the taskbar (session 5A).
+    import pyglet
+    from graphics import screen
+    wanted, _ = screen.place(1630, 1000, screen.work_area(), screen.frame_margins(),
+                             pyglet.display.get_display().get_default_screen().get_scale())
+    check('default window size', (win.width, win.height) == wanted, f'{win.width}x{win.height}')
     win.on_draw()
     win.editor.values = [str(cfg[s][k]) for s, k, *_ in __import__('graphics.settings').settings.FIELDS]
     win._action('Start simulation')
     c = win.camera_ctrl
     check('Start simulation rebuilds camera for the new world',
-          (c.world_width, c.world_height, c.zoom) == (4200., 3000., c.min_zoom) and win.width == 1630,
+          (c.world_width, c.world_height, c.zoom) == (4200., 3000., c.min_zoom) and win.width == wanted[0],
           f'zoom {c.zoom:.3f}')
     headless = create_world(copy.deepcopy(win.run_config))
     headless.survey = Survey(headless, win.run_config)
@@ -338,20 +343,18 @@ def window(shots):
     check('drawn positions match the culled creatures',
           [tuple(s.position) for s in win._org_body_sprites] == [(o.x, o.y) for o in orgs])
 
-    # Shift + arrows pan (held keys); plain arrows still change speed.
+    # Session 5A bindings: arrows pan (held keys), Shift + Up / Down change speed.
     speed = win.speed
     for symbol, attr, sign in ((key.RIGHT, 'cam_x', 1), (key.LEFT, 'cam_x', -1), (key.UP, 'cam_y', 1),
                                (key.DOWN, 'cam_y', -1)):
         before = getattr(c, attr)
-        win._held.on_key_press(key.LSHIFT, 0)
-        win._held.on_key_press(symbol, key.MOD_SHIFT)
-        win.on_key_press(symbol, key.MOD_SHIFT)
+        win.on_key_press(symbol, 0)
         win._pan_time -= .05
         win._pan_keys()
-        win._held.on_deactivate()  # Losing focus releases held keys.
-        check(f'Shift+{attr} {sign:+d} pans', (getattr(c, attr)-before)*sign > 0 and win.speed == speed)
-    win.on_key_press(key.UP, 0)
-    check('plain arrow still changes speed', win.speed > speed)
+        win.on_key_release(symbol, 0)
+        check(f'arrow {attr} {sign:+d} pans', (getattr(c, attr)-before)*sign > 0 and win.speed == speed)
+    win.on_key_press(key.UP, key.MOD_SHIFT)
+    check('Shift+Up changes speed', win.speed > speed)
     win.on_key_press(key.C, 0)
     check('C returns to the overview', c.zoom == c.min_zoom)
     win.on_mouse_press(100, 100, arcade.MOUSE_BUTTON_RIGHT, 0)
