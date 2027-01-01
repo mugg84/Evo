@@ -1,10 +1,48 @@
 ﻿# Handover Log
 
 ## Current Focus
-- **Session 4A (landscape, food habitats, camera): approved and committed locally on `redesign-v2` (2027-01-01). Not pushed. All 36 benchmark runs done.** Session 4B not started.
+- **Session 4B (final validation and documentation of Evolution 1.0): done and committed locally, not pushed** (2027-01-01). Session 4A is committed as `b6cd7cc`, not pushed. No 1.0 tag yet.
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Redesign Session 4B: final validation and documentation (2027-01-01, committed)
+
+No simulation, UI or settings code changed. Committed locally with approval; not pushed or tagged. The freeze waits for manual
+gameplay and experiments.
+
+### Documentation (new, in `docs/`)
+- `ARCHITECTURE.md`: modules, entity state, exact tick order, dependencies, native kernels, save format
+- `MECHANICS.md`: genes, energy, food, carcasses, mating, combat, terrain, climate, shelter, sleep, senses, brain, formulas; implemented versus intended
+- `GPU_REFERENCE.md`: order dependence, read-before-write rules, dynamic structures, random streams, precision, open decisions
+- `SETTINGS.md`: every setting, saved and factory values, editor bounds, live-editable (generated from the code)
+- No project roadmap or earlier architecture document was found in the repository (only the separate EvoGPU reference outside it)
+
+### Validation: all passed
+| Check | Result |
+|---|---|
+| `session1_tests.py` / `session2_tests.py` | 41 / 115 pass |
+| `session3b_tests.py` with a fresh version-36 save / `session3c_tests.py` against `e023165` | 123 / 25 pass |
+| `session4a_tests.py` against `2eb35f0` (shipped defaults identical for 1800 ticks; opens a window) | 73 pass |
+| `session3b_compare.py regress` against `d6efe03` (scent and steering off) | 3 scenarios bit-identical |
+| `session1_world.py` (600 s) / `session2_world.py` (seed 42, 1200 s) | pass; save/reload identical |
+| `session4b_checks.py` (new): invariants with save/reload over 11 feature combinations; save/reload after each of 10 mid-run hotkey upgrades | 32 pass |
+| `session4b_checks.py`: preset round trip, each of 93 live settings applied one at a time, crash logging (6 cases), native against NumPy (2 configurations, 900 ticks) | 10 pass |
+| Real window: run, F5, F9 load, continue, forced error in the loop | loads paused, continues; error recorded in the crash log |
+
+Not run: `session1_compare.py` and `session2_compare.py` (their baselines predate intended behaviour changes),
+`session3b_compare.py bench`, viability runs, benchmarks. `saves/` and `reports/` were not modified.
+
+### Findings (nothing fixed; each needs a decision)
+- **Older settings presets do not import.** Presets from before Session 4A (3C-era ones included) are rejected with "Settings keys differ from this build"; 14 of the files in `reports/` are affected. Presets from this build round-trip. The Session 3C note "older exported presets import with the defaults too" was wrong: an `e023165` preset is rejected by `2eb35f0` as well
+- **Vision sector order:** inputs run right to left (index 56 is rightmost). The Session 1 table below says "left to right"; the inspector display is correct
+- **`Shelter.cell` truncates toward zero**, so side or look-ahead samples just past the west or south edge read the near edge instead of wrapping. One cell (2 units) wide
+- Version strings say `17.6`, not 1.0 (`presets.VERSION`, written to presets and CSV)
+- Unreachable migration code for save versions 14-21 remains in `checkpoint._restore`; `graphics/simulation/` and `graphics/presets.py` are unused copies
+
+### Still unresolved
+- The two silent benchmark child crashes (3B, and 4A run 29). No new evidence: no child process failed unexpectedly this session
+- Seed 42 decline under the 3B rules; other limitations listed under 4A and 3B
 
 ## Redesign Session 4A: landscape, food habitats, camera (implemented 2027-01-01, committed)
 
