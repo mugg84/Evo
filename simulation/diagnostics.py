@@ -1,5 +1,6 @@
 """Observations only. No decisions, RNG draws or stored creature references."""
 from collections import Counter, deque
+from simulation.report_metrics import EVENT_FIELDS
 
 CAUSES = ('killed', 'energy_empty', 'oxygen_empty', 'both_empty')
 COSTS = ('maintenance', 'thermal', 'neural', 'movement', 'digestion',
@@ -14,7 +15,7 @@ FIELDS = ['diagnostic_start_s','reserve','mean_reserve_pct','low_energy','cooldo
           'no_willing_ticks','one_willing_ticks','multiple_willing_ticks',
           'no_encounter_ticks','all_blocked_ticks','reserve_at_death','unpaid_cost',
           'offspring_transfer','eligible_ticks','emitter_ticks','steered_ticks','instinct_weight_sum',
-          *CAUSES,*COSTS,*GAINS,
+          *CAUSES,*COSTS,*GAINS,*EVENT_FIELDS,
           *(p+'_'+k for p in PHASES for k in PHASE_KEYS)]
 
 

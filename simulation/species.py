@@ -1,5 +1,6 @@
 """Observational birth cohorts. No simulation RNG or control inputs."""
 import presets
+from simulation import report_metrics
 from simulation.habitat_report import Habitat, FIELDS as HABITAT_FIELDS
 from simulation.diagnostics import Diagnostics, FIELDS, CAUSES
 from collections import Counter, defaultdict, deque
@@ -85,6 +86,8 @@ class Survey:
             life=w.lineage.records[o.uid]
             self.habitat.birth(w,life)
             parents=[self.members[x] for x in (life.parent,life.second_parent)]
+            for x in (life.parent,life.second_parent):
+                report_metrics.add_traits(w,self.diag.total,'parent_',w.lineage.living[x])
             g['births']+=1
             if parents[0][0]!=parents[1][0]:
                 self.cross+=1
@@ -102,6 +105,8 @@ class Survey:
         g['n']-=1
         g['deaths']+=1
         cause=self.diag.death(w,o)
+        if cause=='killed':
+            report_metrics.add_traits(w,self.diag.total,'killed_',o)
         self.habitat.death(w,o,cause,wet)
         g[cause]=g.get(cause,0)+1
         if not g['n']:
@@ -227,6 +232,7 @@ class Survey:
                  mixed_births=self.cross,extinctions=self.extinctions,
                  **{k+'_eaten':v for k,v in h.eaten.items()})
         row.update(self.diag.report(w))
+        row.update((k,round(v,4)) for k,v in list(row.items()) if k.startswith(('parent_sum_','killed_sum_')))
         row.update(self.habitat.report(w))
         row['simulation_version']=presets.VERSION
         if w.genetics and w.organisms:
@@ -255,7 +261,10 @@ class Survey:
             row.update(strikes=web.strikes,kills=web.kills,meat_meals=web.meals,
                        own_kill_energy=web.own_energy,scavenged_energy=web.other_energy,
                        carcasses=len(web.remains))
-        self.write([row]+[dict(record='group',seconds=self.time,**r) for r in self.rows],first)
+        extra,groups,cohorts=report_metrics.collect(w,self.members)
+        row.update((k,v) for k,v in extra.items() if k not in row or row[k] in (None,''))
+        self.write([row]+[dict(record='group',seconds=self.time,**{**groups.get(r['group'],{}),**r}) for r in self.rows]
+                   +[dict(record='cohort',seconds=self.time,**r) for r in cohorts],first)
         self.next_write=h.tick+self.delay
 
     def log_change(self,w):
@@ -268,7 +277,8 @@ class Survey:
         fields=('record seconds group stage alive births deaths mixed_births generations size muscle senses vision agility aspect tail fins metabolism night_gene_mean_pct pain_mean_pct touch_last_tick_pct vibration_detected_pct vibration_mean_pct smell_gene_mean_pct food_scent_pct carrion_scent_pct diet '
                 'food algae_eaten fruit_eaten fungi_eaten strikes kills meat_meals own_kill_energy scavenged_energy carcasses '
                 'matings blocked willing declining pending_decision sleeping species candidates mean_gap_pct extinctions '
-                'day minute light season land_delta_C water_delta_C settings_json').split()+[s.lower() for s in STRATEGIES]+FIELDS+HABITAT_FIELDS+list(COMBAT)+["simulation_version"]
+                'day minute light season land_delta_C water_delta_C settings_json').split()+[s.lower() for s in STRATEGIES]+FIELDS+HABITAT_FIELDS+list(COMBAT)+["simulation_version"]+report_metrics.COLUMNS
+        fields=list(dict.fromkeys(fields))
         try:
             if first:
                 ROOT.mkdir(exist_ok=True)

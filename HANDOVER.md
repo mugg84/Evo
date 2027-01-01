@@ -1,11 +1,43 @@
 ﻿# Handover Log
 
 ## Current Focus
-- **Session 5A (interface and usability): implemented, tested and committed locally, not pushed** (2027-01-01). Session 5B is not started and needs approval.
+- **Session 5B (reports and analyser): implemented, tested and committed locally, not pushed** (2027-01-01). Session 5C will be started in a fresh session. The request was cut off at "Move the analyser"
+- **Session 5A (interface and usability): committed (`788b573`), not pushed**
 - **Session 4B (final validation and documentation of Evolution 1.0): done and committed locally, not pushed** (2027-01-01). Session 4A is committed as `b6cd7cc`, not pushed. No 1.0 tag yet.
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Session 5B: reports and analyser (2027-01-01, committed)
+
+Observation only: same state hash as `788b573` after a 600 s run with recording on (seed 42, maturity 20 s, cooldown 10 s).
+
+### Request
+The pasted task ended mid-sentence at "3. Analyser repository organisation ... Move the analyser". Read as: move it
+out of the ignored `reports/` into a tracked folder. Anything after that sentence was never received.
+
+### Changes
+- **New columns** (`simulation/report_metrics.py`, described with their value in `docs/REPORTING.md`): digestion,
+  thermal and brain-size traits (missing before) with spread; `cohort` rows by observed diet and habitat; exposure
+  denominators; food by type; sleep end reasons; strike hits; parent and killed trait sums; inherited-against-observed
+  correlations
+- `species.py`, `diagnostics.py`, `predation.py`: small hooks only. No save version change
+- **Analyser moved** to `tools/Evolution-CSV-Analyser/` (now tracked; the ignored `reports/` copy is gone). Approved: this location, and keeping the diet and habitat rows.
+  Adds highlights (measurement and reading kept apart), parent/killed, correlation, species, diet and habitat tables
+
+### Validation
+| Check | Result |
+|---|---|
+| `session1_tests.py` / `session2_tests.py` / `session3b_tests.py` (no old save) | pass |
+| `session4b_checks.py combined midrun native live crash` | pass |
+| Analyser: 1 h run with recording, three older CSVs (17.4, 17.5, 17.6), all features off, extinction, `.bat` launcher | run without errors |
+| Save, reload, continue recording | new counters kept |
+
+- Cost: a CSV snapshot takes about 10 ms at 300 creatures, about 7 ms of it new (default every 30 simulated s)
+- **CSV files are larger**: about 7.5 KB per snapshot in a 1 h run; the previous code wrote about 2 KB per snapshot in a 10 min run
+- Not run: `session3c_tests.py`, `session4a_tests.py`, `session5a_tests.py`, `session4b_checks.py presets`, benchmarks,
+  a recording from the real window
+- Correlations in the 1 h run were all weak; no habitat or diet specialisation is claimed
 
 ## Session 5A: interface and usability (2027-01-01, committed)
 
@@ -32,7 +64,7 @@ No simulation code, config or save format changed (`simulation/` is untouched).
 - Not done: manual play by hand, benchmarks (no simulation change)
 
 ### For Session 5B (not started)
-- `reports/Evolution-CSV-Analyser` is outside git (`reports/` is ignored), so changes to it will not be committed
+- `reports/Evolution-CSV-Analyser` was outside git (moved to `tools/` in 5B)
 
 ## Redesign Session 4B: final validation and documentation (2027-01-01, committed)
 

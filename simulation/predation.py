@@ -306,6 +306,7 @@ class FoodWeb:
             energy[a] -= cost
             if diag:
                 diag.total['striking']+=cost
+                diag.total['strikes_on_sleepers']+=int(victim.sleeping)
             h.ready = tick + max(1,round(w.strike_delay*w.ticks_per_second))
             h.strikes += 1
             self.strikes += 1
@@ -317,6 +318,8 @@ class FoodWeb:
             damage = w.mouth.damage*h.attack*g.muscle*g.size/(v.size*w.armour.divisor(stats[b].armour))
             if victim.sleeping:
                 damage *= w.sleep_rules['sleeping_damage_pct']/100.
+            if diag:
+                diag.total['strike_hits']+=1
             wounds.setdefault(b,[]).append((damage,a))
         for b,hits in wounds.items():
             h = stats[b]

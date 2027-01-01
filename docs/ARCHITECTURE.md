@@ -5,6 +5,7 @@ Describes the code on `redesign-v2` at commit `b6cd7cc` (save version 38). Compa
 - [MECHANICS.md](MECHANICS.md): biology, environment, senses and brain, with formulas
 - [GPU_REFERENCE.md](GPU_REFERENCE.md): order dependence, random streams and other points for a GPU rebuild
 - [SETTINGS.md](SETTINGS.md): every setting with its shipped values
+- [REPORTING.md](REPORTING.md): CSV columns and the analyser in `tools/Evolution-CSV-Analyser/`
 - `HANDOVER.md`: decisions, test results and open issues. `AUDIT.md`: audits of the pre-redesign code
 
 Where this document and the code disagree, the code is right.
@@ -52,7 +53,7 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | `lineage.py`, `archive.py` | Family records; compressed pages for the dead |
 | `history.py` | 5-second population history |
 | `species.py` | `Survey`: species grouping, CSV reports |
-| `diagnostics.py`, `habitat_report.py` | Counters for reports. Observation only |
+| `diagnostics.py`, `habitat_report.py`, `report_metrics.py` | Counters and columns for reports ([REPORTING.md](REPORTING.md)). Observation only |
 | `interventions.py` | Live setting changes between ticks |
 | `checkpoint.py` | Save and load |
 
