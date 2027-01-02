@@ -49,7 +49,6 @@ class SettingsView:
     """Geometry and drawing. The editor supplies values, locking and actions."""
 
     def init_view(self, width, height):
-        self.width, self.height = width, height
         self.cache = {}
         self.page = 0
         self.offset = self.max_offset = 0
@@ -59,6 +58,11 @@ class SettingsView:
         self.chosen = None  # A comparison picked by hand; otherwise it follows the mode.
         self.open_groups = self.load_open()
         self.boxes, self.rows, self.resets, self.headers, self.placed = {}, {}, {}, {}, []
+        self.place_view(width, height)
+
+    def place_view(self, width, height):
+        """Geometry that follows the window size."""
+        self.width, self.height = width, height
         self.left = left = max(12, (width-1600)//2)
         self.font = 14 if width >= 1500 and height >= 860 else 13 if width >= 1200 else 11
         self.side = 210 if width >= 1200 else 170
@@ -563,6 +567,7 @@ class SettingsView:
         saved = self.panel == 'presets'
         self.file_actions = {}
         self.per_page = max(1, (self.height-220)//46)
+        self.file_page = min(self.file_page, max(0, len(self.chooser)-1)//self.per_page)
         self.label('import_hint', 'Presets in presets/' if saved else
                    'Import from exports/ or reports/    •    A CSV gives its starting settings',
                    left, self.height-83, 13, THEME['text_secondary'])

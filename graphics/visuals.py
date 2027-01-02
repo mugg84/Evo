@@ -816,7 +816,8 @@ class WorldCameraController:
         # Furthest zoom shows the whole world, whatever the two aspect ratios.
         self.min_zoom = min(self.viewport_width / self.world_width,
                             self.window_height / self.world_height)
-        self.max_zoom = max(float(max_zoom), self.min_zoom)
+        self.zoom_limit = float(max_zoom)
+        self.max_zoom = max(self.zoom_limit, self.min_zoom)
         self.zoom = 1.0
         self.cam_x = 0.0
         self.cam_y = 0.0
@@ -828,6 +829,28 @@ class WorldCameraController:
 
     def is_in_world_view(self, screen_x: float, screen_y: float) -> bool:
         return 0.0 <= screen_x < self.viewport_width and 0.0 <= screen_y <= self.window_height
+
+    def is_on_world(self, screen_x: float, screen_y: float) -> bool:
+        """On the drawn world, not the sidebar or the dark border around a smaller world."""
+        wx, wy = self.screen_to_world(screen_x, screen_y)
+        return (self.is_in_world_view(screen_x, screen_y)
+                and 0 <= wx <= self.world_width and 0 <= wy <= self.world_height)
+
+    def resize(self, window_width: float, window_height: float) -> None:
+        """Keep the view across a window size change; a fitted world stays fitted."""
+        fitted = self.zoom <= self.min_zoom * 1.000001
+        focus_x = self.cam_x - (self.panel_width * 0.5) / self.zoom
+        self.window_width = float(window_width)
+        self.window_height = float(window_height)
+        self.min_zoom = min(self.viewport_width / self.world_width,
+                            self.window_height / self.world_height)
+        self.max_zoom = max(self.zoom_limit, self.min_zoom)
+        self.zoom = min(self.zoom, self.max_zoom)
+        if fitted or self.zoom <= self.min_zoom:
+            self.reset()
+            return
+        self.cam_x = focus_x + (self.panel_width * 0.5) / self.zoom
+        self._clamp()
 
     def reset(self) -> None:
         self.zoom = self.min_zoom

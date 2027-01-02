@@ -10,7 +10,7 @@ import zlib
 from graphics.landscape import terrain_image, shelter_image, heat_image, TEMPERATURES, HEAT_COLORS
 from graphics.help import Help
 from graphics.inspector import Inspector
-from graphics import screen
+from graphics import display, screen
 from graphics.batch import Shapes
 from graphics.saves import SaveBrowser, SaveName, Hourly
 from simulation import checkpoint
@@ -75,8 +75,10 @@ class EvolutionWindow(arcade.Window):
     FOOTER_TOP = 74  # Sidebar buttons occupy the space below this height.
     restart_armed = 0  # R replaces a living world only when pressed again before this time.
     restart_released = False  # A held key, repeating or not, never counts as a second press.
+    _laid_out = None  # Window size the screen is arranged for; None until built.
+    display_file = None  # Where the window is remembered; tests leave it unset.
 
-    def __init__(self, create_world: Callable[[dict], World], config: dict):
+    def __init__(self, create_world: Callable[[dict], World], config: dict, display_file=None):
         self.run_config = config
         world = create_world(config)
         max_fps = config["display"]["max_fps"]
@@ -84,12 +86,17 @@ class EvolutionWindow(arcade.Window):
         if not 0.25 <= speed <= 40:
             raise ValueError("Set display.simulation_speed between 0.25 and 40.")
         interval = 1.0 / max_fps
-        import pyglet
-        scale = pyglet.display.get_display().get_default_screen().get_scale()
-        (width, height), position = screen.place(world.width + self.PANEL, world.height,
-                                                 screen.work_area(), screen.frame_margins(), scale)
-        super().__init__(width, height, f"Evolution {VERSION}", draw_rate=interval, update_rate=interval)
+        mode, remembered, maximized = display.load(display_file) if display_file else ('windowed', None, False)
+        want = remembered or (world.width + self.PANEL, world.height)
+        area, margins, scale = screen.work_area(), screen.frame_margins(), screen.units_per_pixel()
+        (width, height), position = screen.place(*want, area, margins, scale)
+        super().__init__(width, height, f"Evolution {VERSION}", draw_rate=interval, update_rate=interval,
+                         resizable=True)
         self.set_location(*position)
+        # The layout reference size, or what fits on a smaller screen.
+        self.set_minimum_size(*screen.place(0, 0, area, margins, scale)[0])
+        self._windowed = width, height  # Size to return to from maximised or fullscreen.
+        self._maximized = False
         self.help_open = False
         self.help = Help()
         self._hover_button = None
@@ -135,22 +142,114 @@ class EvolutionWindow(arcade.Window):
         self._ensure_background_sprite()
 
         # Sidebar interactive elements
-        panel_x = self.width - self.PANEL
         self.browser = None
         self.hourly = Hourly()
         self.notice = ""
         self.notice_until = 0
         self.stats = Statistics(self)
-        self.stats_button = (panel_x + 124, self.height - 42, 88, 28)
-        self.settings_button = (panel_x + 124, self.height - 84, 88, 30)
         self._settings_hovered = False
-        self.help_button = (panel_x + 18, 12, 194, 28)
+        self._place_controls()
 
         self.editor: Settings | None = Settings(config, self.width, self.height)
         self.editor.mark_live(world)
         from graphics.background_music import BackgroundMusic
         self._background_music = BackgroundMusic()
         self._refresh_title()
+
+        self._laid_out = width, height
+        if mode == "maximized":
+            self._maximized = True
+            self.maximize()
+        elif mode == "fullscreen":
+            self._maximized = maximized
+            self.set_fullscreen(True)
+        self._relayout()
+        self.display_file = display_file
+
+    def _place_controls(self):
+        """Positions that follow the window size."""
+        panel_x = self.width - self.PANEL
+        self.stats_button = (panel_x + 124, self.height - 42, 88, 28)
+        self.settings_button = (panel_x + 124, self.height - 84, 88, 30)
+        self.help_button = (panel_x + 18, 12, 194, 28)
+
+    def on_resize(self, width, height):
+        super().on_resize(width, height)
+        if self._laid_out is None or width <= 0 or height <= 0:
+            return
+        # Read the state now: a queued event may describe an earlier size.
+        if not self.fullscreen:
+            self._maximized = display.is_maximized(self)
+            if not self._maximized:
+                self._windowed = self.get_size()
+        self._relayout()
+
+    def _relayout(self):
+        """Arrange the screen for the window's size. The world and its settings are not touched."""
+        size = self.get_size()
+        if size == self._laid_out or min(size) <= 0:
+            return
+        self._laid_out = size
+        width, height = size
+        # The viewport is given: arcade only updates its own when the resize event arrives.
+        view = arcade.LBWH(0, 0, width, height)
+        self.world_camera = arcade.Camera2D(viewport=view)
+        self.ui_camera = arcade.Camera2D(viewport=view)
+        self.camera_ctrl.resize(width, height)
+        self._place_controls()
+        # Text objects keep the font size they were made with, so all are rebuilt.
+        from pyglet.graphics import Batch
+        self.labels.clear()
+        self._sidebar_batch = Batch()
+        self._sidebar_active = set()
+        self.help = Help()
+        self.stats.charts.clear()
+        self.stats.actions = []  # Rebuilt by the next draw, like the inspector's.
+        self.inspector.controls.clear()
+        if self.editor:
+            self.editor.resize(width, height)
+        if isinstance(self.browser, SaveBrowser):
+            self.browser.layout()
+        self._settings_hovered = False
+        self._hover_button = None
+        self._panning = False
+
+    def toggle_fullscreen(self):
+        self._arrows.clear()
+        self._panning = False
+        if not self.fullscreen:
+            self.set_fullscreen(True, screen=self._current_screen())
+        else:
+            width, height = self._windowed
+            maximized = self._maximized
+            self.set_fullscreen(False, width=width, height=height)
+            if maximized:
+                # Centred first, so that un-maximising has a sensible place to return to.
+                self.set_location(*screen.place(width, height, screen.work_area(), screen.frame_margins(),
+                                                screen.units_per_pixel())[1])
+                self.maximize()
+        self._relayout()
+        self.save_display()
+        self.notify("Fullscreen.  F2 returns to a window." if self.fullscreen else "Windowed.  F2 for fullscreen.")
+
+    def _current_screen(self):
+        """The monitor the window is on, where pyglet can tell."""
+        find = getattr(self, "get_window_screen", None)
+        try:
+            return find() if find else None
+        except (IndexError, OSError):
+            return None
+
+    def save_display(self):
+        if self.display_file:
+            mode = "fullscreen" if self.fullscreen else "maximized" if self._maximized else "windowed"
+            display.save(self.display_file, mode, self._windowed, self._maximized)
+
+    def close(self):
+        if self.context:  # close() can be called again once the window has gone.
+            self.save_display()
+        self.display_file = None
+        super().close()
 
     def _new_camera(self, world):
         return WorldCameraController(world.width, world.height, self.width, self.height, self.PANEL)
@@ -338,12 +437,13 @@ class EvolutionWindow(arcade.Window):
                 if self.inspector.uid:
                     self.inspector.click(x, y)
                 return
-            self.inspector.pick(self, x, y)
+            if self.camera_ctrl.is_on_world(x, y):
+                self.inspector.pick(self, x, y)
         if button in (
             arcade.MOUSE_BUTTON_LEFT,
             arcade.MOUSE_BUTTON_MIDDLE,
             arcade.MOUSE_BUTTON_RIGHT,
-        ) and self.camera_ctrl.is_in_world_view(x, y):
+        ) and self.camera_ctrl.is_on_world(x, y):
             self._panning = True
 
     def on_mouse_drag(self, x, y, dx, dy, buttons, modifiers):
@@ -404,6 +504,9 @@ class EvolutionWindow(arcade.Window):
             return
         if symbol == arcade.key.F1 and not held:
             self.toggle_help()
+            return
+        if symbol == arcade.key.F2 and not held:  # F11 is already the music volume.
+            self.toggle_fullscreen()
             return
         if symbol in (arcade.key.F10, arcade.key.F11, arcade.key.F12) and not held:
             action = {arcade.key.F10: 0, arcade.key.F11: -1, arcade.key.F12: 1}[symbol]

@@ -27,6 +27,7 @@ COLUMNS = (
      ))),
     (("Panels & reports", (
         ("F1", "This guide (Esc closes)"),
+        ("F2", "Fullscreen on / off"),
         ("Tab", "Statistics (Esc closes)"),
         ("H", "Temperature heat map"),
         ("F3", "Save a CSV and PNG report (pauses)"),

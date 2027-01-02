@@ -18,14 +18,23 @@ def work_area():
     return 0, 0, width, height-48
 
 
+def units_per_pixel():
+    """The scale for place(). pyglet's window units are physical pixels on Windows."""
+    if sys.platform == 'win32':
+        return 1.
+    import pyglet
+    return pyglet.display.get_display().get_default_screen().get_scale()
+
+
 def frame_margins():
     """(left, top, right, bottom) that the title bar and borders add around the drawing area."""
     if sys.platform == 'win32':
         import ctypes
         from ctypes import wintypes
         rect = wintypes.RECT()
-        # WS_OVERLAPPEDWINDOW is at least as large as the frame of our fixed-size window.
-        if ctypes.windll.user32.AdjustWindowRectEx(ctypes.byref(rect), 0x00CF0000, False, 0):
+        # WS_OVERLAPPEDWINDOW, at the system's display scaling.
+        user32 = ctypes.windll.user32
+        if user32.AdjustWindowRectExForDpi(ctypes.byref(rect), 0x00CF0000, False, 0, user32.GetDpiForSystem()):
             return -rect.left, -rect.top, rect.right, rect.bottom
     return 8, 40, 8, 8
 

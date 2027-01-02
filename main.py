@@ -1,10 +1,16 @@
 """Start Evolution using the configuration beside this file."""
+from pathlib import Path
+
 import configuration
 import crashlog
 
 from graphics.experiment import ExperimentWindow as EvolutionWindow
 from graphics.settings import Settings
 from simulation.world import World
+
+
+# Window mode and size, kept apart from settings and presets. Ignored by Git.
+DISPLAY_STATE = Path(__file__).with_name("display_state.json")
 
 
 def create_world(config):
@@ -27,7 +33,7 @@ def startup_config():
 
 def main():
     config, warning = startup_config()
-    window = EvolutionWindow(create_world, config)
+    window = EvolutionWindow(create_world, config, display_file=DISPLAY_STATE)
     window.editor.error = warning
     window.run()
 

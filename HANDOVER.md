@@ -1,6 +1,7 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Window and display management: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below). Reporting redesign not started
 - **Settings stage 4 (more live settings, cycle lengths, change history): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Statistics stage 3: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Settings stages 1-3: validated with real windows on 2027-01-02, committed, not pushed.** Next: user review (section below)
@@ -11,6 +12,16 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Window and display management (2027-01-02, committed, not pushed; awaiting review)
+
+- **Modes:** resizable, maximised, fullscreen with **F2** (F11 is already music volume). Minimum 1200x720, or what fits a smaller screen
+- **Remembered:** mode and windowed size in Git-ignored `display_state.json` (`graphics/display.py`), written on close and on F2. Position is not kept: the window is centred. Only `main.py` passes the file, so tests neither read nor write it
+- **Layout:** screens are re-arranged at native resolution, not scaled. The world keeps its proportions, centred with dark borders; a fitted view stays fitted, a zoomed one keeps zoom and centre. Clicks and drags in the borders do nothing (the wheel still zooms)
+- **Also fixed:** on Windows the start-up size was divided by the display scaling although window units are pixels (`screen.units_per_pixel`)
+- **No simulation, settings or save format change**
+- **Checks (Windows 11, 1920x1080, 100%):** `audit_scripts/window_tests.py [SHOTS]` (432 checks; opens fullscreen windows) and 5A, 5C, 4B live/crash, settings 1-4 (`quick`), statistics 2 pass. `main.py` launched twice from a copy: fullscreen remembered and left with F2. File window opens above fullscreen
+- **Not verified:** Linux (maximised is guessed from the window size there); scaling above 100%; second monitor; dragging the window border by hand; frame time at larger sizes (no benchmark)
 
 ## Settings stage 4: more live settings (2027-01-02, committed, not pushed; awaiting review)
 

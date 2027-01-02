@@ -19,6 +19,10 @@ class SaveBrowser:
         self.files = sorted(self.times,key=lambda p:(self.times[p],p.name),reverse=True)
         self.index = 0
         self.error = ""
+        self.layout()
+
+    def layout(self):
+        win = self.win
         self.count = max(1, (win.height - 180) // 44)
         self.width = min(win.width - 32, 1060)
         self.left = (win.width - self.width) / 2

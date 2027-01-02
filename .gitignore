@@ -8,3 +8,4 @@ personal_defaults.toml
 presets/
 exports/
 ui_state.json
+display_state.json

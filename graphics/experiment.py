@@ -32,6 +32,9 @@ class ExperimentWindow(EvolutionWindow):
         self.alert=not PREFERENCE.exists()
         self.analysis=ReportAnalysis()
         self._recording=None  # (survey, CSV path, world, its first tick) seen on the last frame.
+
+    def _place_controls(self):
+        super()._place_controls()
         panel=self.width-self.PANEL
         self.report_button=(panel+18,46,94,28)
         self.sound_button=(panel+118,46,94,28)
@@ -215,7 +218,7 @@ class ExperimentWindow(EvolutionWindow):
     def _handle_key(self,symbol,modifiers):
         held=modifiers & MODIFIERS
         # Music, help and the open guide behave the same in every state.
-        passthrough=symbol in (arcade.key.F1,arcade.key.F10,arcade.key.F11,arcade.key.F12) or self.help_open
+        passthrough=symbol in (arcade.key.F1,arcade.key.F2,arcade.key.F10,arcade.key.F11,arcade.key.F12) or self.help_open
         if not passthrough and not self.editor and not self.browser:
             if symbol in (arcade.key.F3,arcade.key.F4):
                 if not held:

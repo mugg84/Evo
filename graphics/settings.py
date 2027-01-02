@@ -292,6 +292,15 @@ class Settings(SettingsView):
         self.notice = self.error = ""
         self.layout()
 
+    def resize(self,width,height):
+        """Same draft, selection and dialogs in a window of another size."""
+        self.place_view(width,height)
+        self.arrange()
+        self.cache.clear()
+        self.hover_field=self.hover_box=self.hover_button=None
+        self.file_actions={}
+        self.layout()
+
     def hover(self,x,y):
         self.mouse = (x,y)
         self.hover_field = self.hover_box = self.hover_button = None
