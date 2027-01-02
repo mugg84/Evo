@@ -243,15 +243,22 @@ def comparing(w):
     mine['food']['fruit_energy'] = 55.
     configuration.save_personal(mine)
     ui = fresh()
-    check('default comparison is factory', ui.compare == 'factory' and not ui.modified(fruit))
-    click(ui, ui.controls['compare'])
-    check('comparison against personal defaults', ui.compare == 'personal' and ui.modified(fruit)
+    check('a new world is compared with personal defaults', ui.compare == 'personal' and ui.modified(fruit)
           and 'Personal: 55' in ui.reference_note(fruit))
     ui.reset(fruit)
     check('reset follows the chosen comparison', ui.read()['food']['fruit_energy'] == 55)
     click(ui, ui.controls['compare'])
-    check('without a world the choice returns to factory', ui.compare == 'factory')
+    check('the comparison can be picked by hand', ui.compare == 'factory' and not ui.modified(at('world', 'width')))
+    live = fresh(live=w)
+    check('an existing world is compared with itself', live.compare == 'world' and not live.modified(fruit))
+    click(live, live.controls['compare'])
+    picked = live.compare
+    click(live, live.buttons['New world setup'])
+    kept = live.compare
+    click(live, live.tools['Back to live'])
+    check('a picked comparison survives a change of mode', picked == kept == live.compare == 'factory')
     configuration.PERSONAL.unlink()
+    check('without personal defaults a new world is compared with factory', fresh().compare == 'factory')
     ui = fresh(live=w)
     width = at('world', 'width')
     ui.values[width] = '2000'  # As a locked value that differs from factory.

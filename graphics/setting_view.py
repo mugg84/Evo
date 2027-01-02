@@ -55,7 +55,7 @@ class SettingsView:
         self.query = ''
         self.searching = False  # Typing goes to the search box.
         self.modified_only = self.live_only = False
-        self.compare = 'factory'
+        self.chosen = None  # A comparison picked by hand; otherwise it follows the mode.
         self.open_groups = self.load_open()
         self.boxes, self.rows, self.resets, self.headers, self.placed = {}, {}, {}, {}, []
         self.left = left = max(12, (width-1600)//2)

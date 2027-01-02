@@ -102,17 +102,28 @@ class Settings(SettingsView):
         self.personal = values(configuration.PERSONAL) if configuration.PERSONAL.exists() else None
 
     # Comparison.
+    def comparisons(self):
+        return ['factory']+(['personal'] if self.personal else [])+(['world'] if self.has_world else [])
+
+    @property
+    def compare(self):
+        """The current world when editing it; for a new world personal, else factory, defaults."""
+        if self.chosen in self.comparisons():
+            return self.chosen
+        if self.live:
+            return 'world'
+        return 'personal' if self.personal else 'factory'
+
     def reference(self):
-        chosen = {'factory':self.factory,'personal':self.personal,'world':self.base_values}[self.compare]
-        return chosen or self.factory
+        return {'factory':self.factory,'personal':self.personal,'world':self.base_values}[self.compare]
 
     def modified(self,i):
         ref = self.reference()
         return ref is not None and not same([self.effective(i)],[ref[i]])
 
     def cycle_compare(self):
-        choices = ['factory']+(['personal'] if self.personal else [])+(['world'] if self.has_world else [])
-        self.compare = choices[(choices.index(self.compare)+1)%len(choices) if self.compare in choices else 0]
+        choices = self.comparisons()
+        self.chosen = choices[(choices.index(self.compare)+1)%len(choices)]
         self.filter_changed()
 
     def reference_note(self,i):
