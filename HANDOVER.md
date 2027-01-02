@@ -1,8 +1,7 @@
 ﻿# Handover Log
 
 ## Current Focus
-- **Navigation and asphyxiation investigation is high priority** (2027-01-02): static phase and scripts done and committed locally; intensive runs await authorisation.
-- Respiration audit done, nothing changed in mechanics. Static inspection and small checks only until the user says the machine is free; tonight's list is in "Overnight respiration investigation"
+- **Oxygen and navigation investigation complete: no defect found** (2027-01-02), committed locally, not pushed. Ubuntu crash fix committed separately. Next: user review
 - **Window and display management: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below). Reporting redesign not started
 - **Settings stage 4 (more live settings, cycle lengths, change history): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Statistics stage 3: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
@@ -15,42 +14,13 @@
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
 
-## Navigation and asphyxiation investigation (2027-01-02, high priority)
+## Oxygen and navigation investigation (2027-01-02, complete)
 
-- Phase 1 (static) and phase 2 scripts are done; findings in AUDIT.md, "Directional navigation and asphyxiation". **No intensive run has been started; wait for the user's authorisation**
-- Finding: no input or steering gives the direction of suitable habitat; safety is usually close and physically reachable. The cause of the deaths is not yet established
-- Legacy saves from other checkouts do not load, so evolved brains must come from the evolution runs
-- Do not change mechanics or add neural inputs. The crash investigation is deprioritised
-
-| Order | Run (from the project root, `.venv\Scripts\python.exe`, one process) | Estimate |
-|---|---|---|
-| 1 | `audit_scripts\navigation_audit.py cohort audit_scripts\results_respiration\navigation` (founders, 6 arms x 3 seeds) | 10-15 min |
-| 2 | `audit_scripts\navigation_audit.py natural audit_scripts\results_respiration\navigation` (founders, 4 arms x 3 seeds, 300 s) | 10-20 min |
-| 3 | `audit_scripts\respiration_audit.py evolve audit_scripts\results_respiration` (14 runs left) | 1-2 h |
-| 4 | `navigation_audit.py cohort <out> --save <world>` on the mixed and large-region worlds from 3, with and without `--own-uptake` | 30-60 min |
-
-- Estimates: 1 is extrapolated from a 5 s sample (200 creatures, 1.0 s including setup); 2-4 are rougher. About one CPU core and under 1 GB of memory; results a few MB, saves tens of MB
-
-## Overnight respiration investigation: remaining experiments (recorded 2027-01-02)
-
-Nothing is scheduled. Start only when the user says the machine is free (Evolution 2.0 integration tests).
-Run one process at a time. Commands from the project root, with `.venv\Scripts\python.exe`.
-
-Phase 3 of the navigation investigation: authorised separately. Order is now set by the table above.
-
-| # | Experiment | Question | State |
-|---|---|---|---|
-| 1 | `audit_scripts\respiration_audit.py evolve audit_scripts\results_respiration`, then `summary` with the same folder | Does selection move `aquatic` and `swim` in land, water, mixed and large-region worlds? Deaths, habitat crossing when low, sleep, instinct 50 against 0, neural response before and after | Ready. 14 of 15 runs left (finished ones are skipped). Saves each final world to `results_respiration\saves\` (ignored by git) |
-| 2 | Same, founders at `aquatic` 0.2 and 0.8 | Is a specialist population stable, or does it drift back to 0.5 or die out? | Needs a script mode |
-| 3 | On the saved worlds from 1: hide oxygen level, trend or own uptake from a random half | Do evolved brains use them? | Needs a script mode |
-| 4 | Matched against mismatched `swim` and `aquatic` with births on | Does the mismatched advantage in the clone trials last with reproduction and evolving brains? | Needs a script mode |
-| 5 | Optional: scale demand inside a diagnostic script only | How large a change makes 0.5 no longer safe? Arithmetic: a median awake founder (r 1.16, demand 0.92) starts draining at 0.5 above about 1.09x | Needs a script mode; no mechanics change |
-| 6 | `respiration_tests.py` repeated about 50 times with `-X faulthandler`, keeping output | Does the unexplained exit crash recur? | Ready |
-
-- Time for 1: roughly 1-2 hours, estimated from recorded tick costs, not measured
-- Order: 1, 6, then 3 and 2. 4 and 5 only if time remains
-- Already done and not to be repeated: budget, settings, sleep scenarios, clone trials (JSON in `results_respiration\`)
-- The older sustained benchmark (`session5c_bench.py`) is still pending; run it only when nothing else is using the machine
+- Conclusions: AUDIT.md, "Oxygen and navigation: consolidated assessment". **No logic or implementation defect; nothing to correct.** No mechanics changed
+- All planned stages ran; no processes are running. Specialist-population and mismatched-swim experiments are not being pursued (user: balancing is out of scope)
+- Open for the user if wanted: terrain look-ahead shrinks at night; longer evolution with specialists before considering any new input
+- Results and 13 evolved worlds: `audit_scripts\results_respiration\` (ignored by Git). Scripts: `navigation_audit.py`, `navigation_report.py`, `respiration_audit.py`, `respiration_tests.py`
+- **Ubuntu launch crash fixed** (`1f6728a`): `graphics/renderer.py` overwrote Pyglet's `self._view`. Window tests pass on Windows; the user confirmed the rename on Ubuntu
 
 ## Respiration audit (2027-01-02, committed locally; awaiting review)
 

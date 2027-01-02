@@ -33,7 +33,10 @@ ONSET = .75          # Oxygen at which an episode starts.
 SAFE_SECONDS = 1.    # Continuous time in a breathable medium that counts as escaped.
 REACH = 400          # Largest distance measured, in terrain cells.
 EXTRACTIONS = (0., .2, .35, .45)
-ARMS = ('brain', 'random', 'ideal', 'no_oxygen_inputs', 'no_oxygen_or_uptake', 'no_instinct')
+ARMS = ('brain', 'random', 'ideal', 'no_oxygen_inputs', 'no_oxygen_or_uptake', 'no_instinct',
+        'no_sleep', 'asleep', 'asleep_wake50')  # Saved worlds add founder_brains.
+NATURAL_ARMS = ('brain', 'no_oxygen_inputs', 'no_instinct', 'no_sleep', 'early_wake')
+NIGHT_TICKS = 9750   # Moves the 09:00 start to 22:00.
 
 
 def distance_fields(terrain):
@@ -112,17 +115,30 @@ class Tracker:
         need = error/max(turn, 1e-9)+distance/max(speed, 1e-9) if exists and speed > 0 else math.inf
         have = o.oxygen*12/drain
         self.records[o.uid] = w.lineage.records[o.uid]
+        extra = dict(night=bool(w.daylight and w.daylight.light < .5), asleep_ticks=0, was=o.sleeping,
+                     woke_oxygen=None, woke_avoidable=None)
         self.targets[o.uid] = target
         self.open[o.uid] = dict(
             uid=o.uid, tick=w.history.tick, target=target, wet=wet, extraction=round(here, 3),
             aquatic=round(o.aquatic, 3), swim=round(o.swim, 3), oxygen=o.oxygen, asleep=o.sleeping,
             distance=distance, need_s=None if math.isinf(need) else need, have_s=have,
             avoidable=bool(need <= have), safe_ticks=0, towards=0., away=0., path=0.,
-            closest=distance, previous=distance, x=o.x, y=o.y, lowest=o.oxygen)
+            closest=distance, previous=distance, x=o.x, y=o.y, lowest=o.oxygen, **extra)
+
+    def wake(self, o, e):
+        """Could the escape still have been made when the creature woke?"""
+        e['woke_oxygen'] = o.oxygen
+        speed, turn, movement = capability(self.w, o)
+        drain = demand(self.rate.get(o.uid, .7)+movement)-2*(o.aquatic if e['wet'] else 1-o.aquatic)
+        field = self.fields[e['target']]
+        distance = float(lookup(field, self.w.terrain, o.x, o.y))
+        error = abs(math.remainder(bearing(field, self.w.terrain, o)-o.heading, math.tau))
+        need = error/max(turn, 1e-9)+distance/max(speed, 1e-9)
+        e['woke_avoidable'] = bool(drain <= 0 or need <= o.oxygen*12/drain)
 
     def end(self, uid, outcome):
         e = self.open.pop(uid)
-        for key in ('safe_ticks', 'previous', 'x', 'y'):
+        for key in ('safe_ticks', 'previous', 'x', 'y', 'was'):
             del e[key]
         e['outcome'] = outcome
         e['seconds'] = (self.w.history.tick-e['tick'])/self.w.ticks_per_second
@@ -153,6 +169,10 @@ class Tracker:
             e['lowest'] = min(e['lowest'], o.oxygen)
             e['end_oxygen'], e['end_distance'] = o.oxygen, d
             wet = bool(w.terrain.in_water(o.x, o.y))
+            e['asleep_ticks'] += o.sleeping
+            if e['was'] and not o.sleeping and e['woke_oxygen'] is None:
+                self.wake(o, e)
+            e['was'] = o.sleeping
             safe = 2*(o.aquatic if wet else 1-o.aquatic) >= demand(self.rate.get(uid, 1.16))
             e['safe_ticks'] = e['safe_ticks']+1 if wet == e['target'] and safe else 0
             if e['safe_ticks'] >= SAFE_SECONDS*w.ticks_per_second:
@@ -204,6 +224,12 @@ def control(w, arm, tracker, seed):
         w._decisions = decisions
     if arm == 'no_instinct':
         w.mating.instinct_pct = 0.
+    if arm in ('early_wake', 'asleep_wake50'):  # A live setting, not a mechanics change.
+        w.sleep_rules = dict(w.sleep_rules, wake_oxygen_pct=50., resume_oxygen_pct=60.)
+    if arm == 'founder_brains':
+        fresh = create_world(config('mixed', seed)).organisms
+        for i, o in enumerate(w.organisms):
+            o.brain = fresh[i % len(fresh)].brain
 
 
 def step(w, tracker, tap):
@@ -216,12 +242,21 @@ def step(w, tracker, tap):
     tracker.after_step()
 
 
-def build(seed, save, population):
+def never_sleep(o):
+    o.sleeping, o.wake_until = False, 10**12
+
+
+def set_night(w):
+    w.daylight.start -= NIGHT_TICKS
+    w.daylight.update(w.history.tick)
+
+
+def build(seed, save, population, terrain='mixed'):
     if save:
         w, _, _ = checkpoint.load(save, create_world)
         vars(w).pop('survey_state', None)
         return w
-    return create_world(config('mixed', seed, organisms=dict(initial_population=population),
+    return create_world(config(terrain, seed, organisms=dict(initial_population=population),
                                evolution=dict(minimum_mating_age_s=0., cooldown_seconds=10.)))
 
 
@@ -244,15 +279,20 @@ def place(w, seed, own_uptake):
     w._physiology = None
 
 
-def cohort(seed, arm, seconds, save=None, own_uptake=False, population=200):
-    w = build(seed, save, population)
+def cohort(seed, arm, seconds, save=None, own_uptake=False, population=200, night=False, terrain='mixed'):
+    w = build(seed, save, population, terrain)
+    if night:
+        set_night(w)
     w.mating.pairs = lambda world: []  # No births; mate steering still works.
     place(w, seed, own_uptake)
     tracker = Tracker(w, distance_fields(w.terrain), ids={o.uid for o in w.organisms})
     for o in w.organisms:
+        if arm.startswith('asleep'):
+            o.sleeping, o.sleep_tick, o.wake_until = True, w.history.tick, 0
+        elif arm in ('random', 'ideal', 'no_sleep'):
+            never_sleep(o)  # These controllers never sleep.
         tracker.start(o)
-        if arm in ('random', 'ideal'):
-            o.wake_until = 10**12  # These controllers never sleep.
+    records = [w.lineage.records[o.uid] for o in w.organisms]
     control(w, arm, tracker, seed)
     limit = int(seconds*w.ticks_per_second)
     with Tap() as tap:
@@ -261,24 +301,41 @@ def cohort(seed, arm, seconds, save=None, own_uptake=False, population=200):
                 break
             step(w, tracker, tap)
     tracker.finish()
-    return tracker.closed
+    # Includes any who escaped once and suffocated after going back.
+    return tracker.closed, dict(population=len(records), suffocated=sum(r.hypoxia for r in records))
 
 
 def natural(seed, arm, seconds, save=None):
     w = build(seed, save, 300) if save else create_world(config('mixed', seed))
     tracker = Tracker(w, distance_fields(w.terrain))
     control(w, arm, tracker, seed)
+    births = w.history.births
+    oxygen = w.survey.diag.total if w.survey else None
+    everyone = {}
     with Tap() as tap:
-        for _ in range(int(seconds*w.ticks_per_second)):
+        for tick in range(int(seconds*w.ticks_per_second)):
+            if tick % 30 == 0:
+                for o in w.organisms:
+                    everyone.setdefault(o.uid, w.lineage.records[o.uid])
+                    if arm == 'no_sleep':
+                        never_sleep(o)
             step(w, tracker, tap)
     tracker.finish()
-    return tracker.closed
+    return tracker.closed, dict(population=len(everyone), births=w.history.births-births,
+                                deaths=sum(u not in w.lineage.living for u in everyone),
+                                suffocated=sum(getattr(r, 'hypoxia', False) for r in everyone.values()),
+                                alive=len(w.organisms))
 
 
 def summarise(episodes):
     out = {}
     for e in episodes:
-        for key in ('all', f"{'water' if e['wet'] else 'land'} uptake {e['extraction']:.1f}"):
+        share = min(e['aquatic'], 1-e['aquatic'])
+        kind = 'specialist' if share <= .2 else 'moderate' if share < .4 else 'generalist'
+        for key in ('all', f"{'water' if e['wet'] else 'land'} uptake {e['extraction']:.2f}", kind,
+                    f"{'aquatic' if e['aquatic'] > .5 else 'terrestrial'} {kind}",
+                    'night' if e['night'] else 'day',
+                    'asleep at start' if e['asleep'] else 'awake at start'):
             out.setdefault(key, []).append(e)
     table = {}
     for key, group in sorted(out.items()):
@@ -295,7 +352,11 @@ def summarise(episodes):
             net_approach=median([e['distance']-e.get('end_distance', e['distance']) for e in group]),
             end_oxygen=median([100*e['end_oxygen'] for e in group if e.get('end_oxygen') is not None]),
             escape_estimate_s=median([e['need_s'] for e in group if e['need_s'] is not None]),
-            escape_taken_s=median([e['seconds'] for e in escaped]))
+            escape_taken_s=median([e['seconds'] for e in escaped]),
+            suffocated_after_sleeping=sum(e['asleep_ticks'] > 0 for e in dead),
+            lost_while_asleep=sum(e['avoidable'] and e['asleep_ticks'] > 0 and e['woke_avoidable'] is not True
+                                  for e in dead),
+            wake_oxygen=median([100*e['woke_oxygen'] for e in group if e['woke_oxygen'] is not None]))
     return table
 
 
@@ -365,11 +426,14 @@ def check():
         print(f'{arm:20} brain reacts to oxygen/uptake: {seen}', 'PASS' if seen == want else 'FAIL')
     for arm in ARMS:
         began = time.perf_counter()
-        episodes = cohort(1, arm, 2., population=16)
+        episodes, _ = cohort(1, arm, 2., population=16)
         print(f'{arm:20} episodes {len(episodes):2}  outcomes '
               f"{ {k: sum(e['outcome'] == k for e in episodes) for k in sorted({e['outcome'] for e in episodes})} }"
               f'  {time.perf_counter()-began:.1f} s')
-    print('natural', len(natural(1, 'brain', 2.)), 'episodes in 2 s (none expected)')
+    print('natural', len(natural(1, 'brain', 2.)[0]), 'episodes in 2 s (none expected)')
+    w = build(1, None, 4)
+    set_night(w)
+    print('night start', w.daylight.label, 'PASS' if w.daylight.light < .1 else 'FAIL')
 
 
 def main():
@@ -379,6 +443,9 @@ def main():
     parser.add_argument('--save')
     parser.add_argument('--seeds', type=int, nargs='+', default=(1, 2, 3))
     parser.add_argument('--seconds', type=float)
+    parser.add_argument('--night', action='store_true', help='start the cohort at 22:00')
+    parser.add_argument('--terrain', default='mixed', help='founder terrain: mixed or regions')
+    parser.add_argument('--arms', nargs='+')
     parser.add_argument('--own-uptake', action='store_true', help='keep the saved creatures\' uptake')
     args = parser.parse_args()
     if args.mode in ('geometry', 'check'):
@@ -387,22 +454,29 @@ def main():
         parser.error('an output folder is required')
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    source = Path(args.save).stem if args.save else 'founders'
+    source = Path(args.save).stem if args.save else f'founders-{args.terrain}'
+    arms = args.arms or (NATURAL_ARMS if args.mode == 'natural' else
+                         ARMS+('founder_brains',) if args.save else ARMS)
     if args.save and args.mode == 'natural':
         args.seeds = args.seeds[:1]  # A saved world replays identically.
     for seed in args.seeds:
-        for arm in ARMS:
-            path = out/f'{args.mode}_{source}_{arm}_{seed}{"_own" if args.own_uptake else ""}.json'
+        for arm in arms:
+            tail = ("_own" if args.own_uptake else "")+("_night" if args.night else "")
+            path = out/f'{args.mode}_{source}_{arm}_{seed}{tail}.json'
             if path.exists():
                 continue
+            began = time.perf_counter()
             if args.mode == 'cohort':
-                episodes = cohort(seed, arm, args.seconds or 200, args.save, args.own_uptake)
-            elif arm in ('random', 'ideal'):
-                continue  # Those controllers belong to the controlled cohort.
+                episodes, totals = cohort(seed, arm, args.seconds or 200, args.save, args.own_uptake,
+                                          night=args.night, terrain=args.terrain)
             else:
-                episodes = natural(seed, arm, args.seconds or 300, args.save)
-            path.write_text(json.dumps(dict(summary=summarise(episodes), episodes=episodes)))
-            print(path.name, summarise(episodes).get('all'), flush=True)
+                episodes, totals = natural(seed, arm, args.seconds or 600, args.save)
+            result = dict(summary=summarise(episodes), totals=totals, episodes=episodes)
+            path.with_suffix('.tmp').write_text(json.dumps(result))
+            path.with_suffix('.tmp').replace(path)  # An interrupted run leaves no half file.
+            row = result['summary'].get('all', {})
+            print(path.name, f'{time.perf_counter()-began:.0f}s', totals,
+                  {k: row.get(k) for k in ('episodes', 'escaped', 'suffocated')}, flush=True)
 
 
 if __name__ == '__main__':

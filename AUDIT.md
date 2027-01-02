@@ -1289,3 +1289,69 @@ A founder moves about 30 units/s at half thrust (up to 60-80 at full) and turns 
 - Per episode: start and end distance, movement towards and away, path length, lowest and final oxygen, estimated and actual escape time, outcome; a suffocation is **avoidable** if the straight-line escape estimated at the start fitted in the time left
 - Verified by `navigation_audit.py check`: predicted full speed equals measured speed; hiding inputs changes what the brain sees and not the physiology; all six arms run
 - Limits: an escape is the first 1 s in safe habitat (later returns are not counted); the estimate ignores obstacles, food and crowding; random and ideal arms never sleep
+
+## Oxygen and navigation: consolidated assessment (2027-01-02)
+
+All four stages run. No mechanics or inputs changed. Supersedes the "provisional classification" above.
+
+### Verdict
+**No logic or implementation defect was found in oxygen regulation or in the neural information about it. Nothing requires correction.**
+
+| Question | Conclusion | Evidence |
+|---|---|---|
+| Incorrect oxygen regulation? | No | Formula, suffocation times at three tick rates, sleep thresholds, births, save and load; 49 checks in `respiration_tests.py` pass |
+| Wrong neural inputs? | No | Every terrain and oxygen input equals an independent reading of the map, day and night; memory slots read the right channels; 116 inputs, no overlap |
+| Physiological limitation? | No, at factory terrain | Ideal escape: 5 of 600 founders and 11 of 2,283 evolved creatures suffocated. No death classed as unavoidable |
+| Insufficient sensory information? | There is no direction to safety. Whether that is the limit is **not established** | Brains are far from the ideal path, but 600 s evolution gives too little selection to show what the existing inputs can support |
+| Legitimate evolutionary outcome? | Consistent with it | Oxygen was 143 of 13,062 deaths (1.1%) during evolution, so there was little to select on |
+
+### Controlled trials: wrong medium at 75% oxygen, suffocated (%)
+Extraction 0 to 0.45, both media, mixed terrain (evolved: mixed and large-region worlds), 200 s.
+
+| Behaviour | Founders, first attempt | Founders, within 200 s | Evolved bodies, first attempt | Evolved bodies, within 200 s |
+|---|---|---|---|---|
+| Ideal escape | 1 | 1 | 0 | 0.5 |
+| Evolved brain | | | 26 | 48 |
+| Evolved brain, oxygen level and trend hidden | | | 25 | 46 |
+| Founder brain | 32 | 56 | 39 | 51 |
+| Founder brain, oxygen level and trend hidden | 37 | 57 | | |
+| Random movement | 26 | 55 | 33 | 51 |
+
+- "First attempt" ends when a creature has been 1 s in breathable habitat. The second column also counts those who went back and suffocated
+- **Evolved brains escape better than founder brains** on identical bodies and positions (first attempt, better in 9 of 9 worlds), but **most of the gain is lost by going back** (3 points within 200 s, 8 of 9 worlds)
+- **The gain is not an oxygen response.** Hiding oxygen level and trend did not make evolved brains worse (1.5-2 points better; 6 of 9 worlds on first attempt)
+- Evolved brains do change with oxygen: in all terrain groups they tend to slow at low oxygen (speed up 3-6% against 14% for founders). Slowing lowers demand, which suits a near-generalist and delays a specialist
+- With their own evolved uptake (0.31-0.61), 12 of 761 suffocated (1.6%)
+
+### Specialists and generalists
+- Specialists (extraction 0 or 0.2) in the wrong medium: founders 52% first attempt; evolved brains 44%; ideal 1%
+- Generalists (extraction 0.45): about 0% suffocate, with any behaviour
+
+### Day and night
+- The terrain look-ahead follows visual range: median 55 units by day, **8 units at night** (founder night gene)
+- Measured effect on suffocation is small: founders 32% to 35%, evolved 26% to 29% first attempt
+- Founder trials: removing mate steering raised night deaths from 35% to 45% and did little by day
+
+### Late awakening
+**Not a material cause.**
+- Evolution runs: 0 of 143 oxygen deaths were asleep; 3 oxygen wakes among about 50,000 wakes
+- Starting every creature asleep (artificial): +4 to +6 points on the first attempt, +0.2 within 200 s for evolved creatures
+- Only 8 of 701 deaths in that arm were escapable at the start and no longer so at waking
+- Waking at 50% instead of 25% recovered about 3 points
+
+### Ordinary worlds
+Factory founder worlds (600 s): oxygen 0.8% of deaths. Older `redesign-v2` play reports: 2-11%.
+
+### Not defects, for a decision if wanted
+1. The look-ahead shrinking at night: intended as sight, or should water be felt regardless of light?
+2. The oxygen trend input is near zero when oxygen drains slowly
+3. Cosmetic: `Respiration.exchange` is unused, and the comment in `Respiration.inherit` is stale (mating then sets the parents' average)
+
+### Recommendations
+- No fix is needed
+- If better escape is wanted, first repeat evolution for much longer with specialised founders, to see whether the existing inputs suffice. Consider a directional water input only if they do not
+
+### Limits
+- Evolution 600 s per world, 15 worlds; cohorts have no births; terrain at factory settings
+- "Avoidable" is a straight-line estimate ignoring crowding and food; the ideal arm supports it
+- Evolved worlds: `audit_scripts/results_respiration/saves/` (13, ignored by Git)

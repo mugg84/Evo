@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 if sys.platform == 'win32':
     import ctypes
     ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), 0x4000)
+    # One logical processor: the last one.
+    ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(-1), ctypes.c_size_t(1 << (os.cpu_count()-1)))
 
 import numpy as np
 

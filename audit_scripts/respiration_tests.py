@@ -197,6 +197,47 @@ def persistence():
         check('the reloaded creature suffocates on the same tick', a == b and a is not None, f'{a} {b}')
 
 
+def environment_inputs():
+    """Every terrain and oxygen input against an independent reading of the map, day and night."""
+    w = create_world(config())
+    z = w.terrain.elevation
+    rows, cols = z.shape
+
+    def at(x, y):
+        return z[math.floor(y*rows/w.height) % rows, math.floor(x*cols/w.width) % cols]
+    for label, shift in (('day', 0), ('night', 9750)):
+        w.daylight.start -= shift
+        for _ in range(150):
+            w.step()
+        signals = w._sense()
+        worst = dict.fromkeys(('depth here', 'rise ahead', 'depth ahead', 'oxygen', 'memory depth'), 0.)
+        probes = []
+        for row, o in zip(signals, w.organisms):
+            see = w.daylight.visibility
+            reach = o.body.range*(see+(1-see)*o.night_trait)
+            here = at(o.x, o.y)
+            ahead = at(o.x+.5*reach*math.cos(o.heading), o.y+.5*reach*math.sin(o.heading))
+            probes.append(.5*reach)
+            for name, got, want in (('depth here', row[10], math.tanh(max(-here, 0))),
+                                    ('rise ahead', row[11], math.tanh(ahead-here)),
+                                    ('depth ahead', row[12], math.tanh(max(-ahead, 0))),
+                                    ('oxygen', row[w.oxygen_input], o.oxygen)):
+                worst[name] = max(worst[name], abs(got-want))
+        before = w.memory.data[:, 15].copy()
+        ids = list(w.memory.ids)
+        w.memory.remember(w, signals, np.ones(len(ids), bool))
+        want = before*w.memory.decay + (1-w.memory.decay)*signals[:, 10]
+        worst['memory depth'] = float(np.abs(w.memory.data[:, 15]-want).max())
+        w.memory.data[:, 15] = before
+        for name, error in worst.items():
+            check(f'{label}: input "{name}" matches the map', error < 1e-6, f'{error:.1e}')
+        print(f'     {label}: look-ahead distance median {np.median(probes):.1f} units')
+        one = w.organisms[0]
+        solo = w._sense(selected=one)[0]
+        columns = [10, 11, 12, w.oxygen_input, *range(w.extra_start+7, w.extra_start+10)]
+        check(f'{label}: the inspector reads the same values', np.allclose(solo[columns], signals[0][columns]))
+
+
 def upkeep_and_oxygen():
     """Which costs raise oxygen demand (a description of current behaviour, checked exactly)."""
     levels = []
@@ -212,7 +253,8 @@ def upkeep_and_oxygen():
 
 
 if __name__ == '__main__':
-    for test in (timing, sleeping, instinct, inputs, births, switching, persistence, upkeep_and_oxygen):
+    for test in (timing, sleeping, instinct, inputs, births, switching, persistence, upkeep_and_oxygen,
+                 environment_inputs):
         test()
     print(f'{len(FAILED)} failed' if FAILED else 'ALL PASS')
     sys.exit(bool(FAILED))
