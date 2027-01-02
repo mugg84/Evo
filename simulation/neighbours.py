@@ -24,33 +24,39 @@ def separate(world, a, b, dx, dy, distance, size):
     vector = np.column_stack((shift*np.cos(angle), shift*np.sin(angle)))
     np.add.at(offsets, first, -vector * share[:, None])
     np.add.at(offsets, second, vector * (1.-share[:, None]))
-    for i in np.unique(np.concatenate((first, second))):
-        o = world.organisms[i]
-        sx, sy = offsets[i]
-        scale = max(1., np.hypot(sx, sy)/(2.*size[i]))
-        o.x, o.y = world.wrap(o.x + float(sx/scale), o.y + float(sy/scale))
+    moved = np.unique(np.concatenate((first, second)))
+    sx, sy = offsets[moved].T
+    scale = np.maximum(1., np.hypot(sx, sy)/(2.*size[moved]))
+    pop = world.organisms
+    for i, dx, dy in zip(moved.tolist(), (sx/scale).tolist(), (sy/scale).tolist()):
+        o = pop[i]
+        o.x, o.y = world.wrap(o.x + dx, o.y + dy)
 
 
-def vibration(world, signals, observers, rows, cols, px, py, wet, limits, cosine, sine):
+def vibration(world, signals, observers, rows, cols, px, py, vx, vy, wet, limits, cosine, sine):
     """Strongest moving neighbour before visual culling. Ties use population order."""
     src = observers[rows]
-    keep = (src != cols) & (wet[src] == wet[cols]) & (limits[rows] > 0)
+    keep = np.flatnonzero((src != cols) & (wet[src] == wet[cols]) & (limits[rows] > 0))
     r, c, src = rows[keep], cols[keep], src[keep]
     dx, dy = px[c]-px[src], py[c]-py[src]
     dx -= world.width*np.rint(dx/world.width)
     dy -= world.height*np.rint(dy/world.height)
+    # Most candidates come from the much wider sight search. Drop them on the
+    # squared distance, with a margin, before taking any square root.
+    reach = limits[r]*(1.+1e-9)
+    near = np.flatnonzero(dx*dx+dy*dy <= reach*reach)
+    r, c, dx, dy = r[near], c[near], dx[near], dy[near]
     d = np.hypot(dx,dy)
     close = d < limits[r]
     if not close.any():
         return
     r,c,dx,dy,d = (a[close] for a in (r,c,dx,dy,d))
-    pop = world.organisms
-    speed = np.hypot([o.vx for o in pop],[o.vy for o in pop])
+    speed = np.hypot(vx,vy)
     strength = np.minimum(1.,speed[c]/max(world.speed,1.))*(1.-d/limits[r])
     peak = np.zeros(len(observers))
     np.maximum.at(peak,r,strength)
     best = (strength == peak[r]) & (strength > 0)
-    first = np.full(len(peak),len(pop))
+    first = np.full(len(peak),len(world.organisms))
     np.minimum.at(first,r[best],c[best])
     win = best & (c == first[r])
     i = r[win]
@@ -83,8 +89,10 @@ def observe(world, signals, x, y, reach, cosine, sine, selected, frame):
         limits = np.where(wet[observers],p.water_range,p.land_range)
         radius = np.maximum(radius,limits)
     rows, cols = world._nearby(x, y, px, py, radius)
+    vx = np.array([o.vx for o in pop])
+    vy = np.array([o.vy for o in pop])
     if p.vibration:
-        vibration(world,signals,observers,rows,cols,px,py,wet,limits,cosine,sine)
+        vibration(world,signals,observers,rows,cols,px,py,vx,vy,wet,limits,cosine,sine)
     if accelerator.lib and traits and world.genetics and selected is None and len(rows)>512:
         rows,cols,dx,dy=accelerator.screen(world,rows,cols,x,y,reach,size,cosine,sine,traits.view)
     else:
@@ -107,8 +115,6 @@ def observe(world, signals, x, y, reach, cosine, sine, selected, frame):
     if world.genetics:
         view = traits.view[rows] if traits else np.array([pop[i].body.view_cos for i in observers])[rows]
     visible = (reach[rows]>0) & (distance <= reach[rows]) & (forward >= distance*view - 1e-10)
-    vx = np.array([o.vx for o in pop])
-    vy = np.array([o.vy for o in pop])
     if world.perception.vision:
         motion = np.minimum(1.,np.hypot(vx,vy)/max(world.speed,1.))[cols]
         limit = reach[rows]*np.minimum(1.,np.sqrt(size)[cols]*(1.-world.perception.motion*(1.-motion)))
