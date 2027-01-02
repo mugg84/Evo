@@ -123,7 +123,7 @@ class EvolutionWindow(arcade.Window):
         self.ui_camera = arcade.Camera2D()
         self.camera_ctrl = self._new_camera(world)
         self._panning = False
-        self._view = None
+        self._world_view_bounds = None
         self._pan_time = perf_counter()
 
         # Visual assets, motion tracker, and pooled SpriteLists
@@ -843,8 +843,8 @@ class EvolutionWindow(arcade.Window):
     def _draw_food_layer(self) -> None:
         """Render batched food sprites using modular food-style texture registries."""
         food_items = self.world.food
-        if self._view:
-            left, bottom, right, top = self._view
+        if self._world_view_bounds:
+            left, bottom, right, top = self._world_view_bounds
             food_items = [f for f in food_items if left <= f[0] <= right and bottom <= f[1] <= top]
         count = len(food_items)
         if count == 0:
@@ -871,8 +871,8 @@ class EvolutionWindow(arcade.Window):
     def _draw_organism_layer(self) -> None:
         """Render batched organisms with movement-driven animation and modular traits."""
         organisms = self.world.organisms
-        if self._view:
-            left, bottom, right, top = self._view
+        if self._world_view_bounds:
+            left, bottom, right, top = self._world_view_bounds
             organisms = [o for o in organisms if left <= o.x <= right and bottom <= o.y <= top]
         count = len(organisms)
         if count == 0:
@@ -1258,7 +1258,7 @@ class EvolutionWindow(arcade.Window):
             return
         self._pan_keys()
         self.inspector.centre(self)
-        self._view = view = self._visible_bounds()
+        self._world_view_bounds = view = self._visible_bounds()
         def shown(x, y):
             return view is None or (view[0] <= x <= view[2] and view[1] <= y <= view[3])
         # World pass
