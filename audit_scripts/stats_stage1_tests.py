@@ -271,7 +271,7 @@ def screens(shots):
             clashes = [(a[4], b[4]) for i, a in enumerate(boxes) for b in boxes[i+1:]
                        if a[0]+4 < b[0]+b[2] and b[0]+4 < a[0]+a[2] and a[1]+4 < b[1]+b[3] and b[1]+4 < a[1]+a[3]]
             check(f'{tag}: sidebar text does not overlap', not clashes, str(clashes[:3]))
-            for page in range(7):
+            for page in range(8):
                 win.stats.open, win.stats.page = True, page
                 shot(win, f'{tag}-stats-{page}')
             check(f'{tag}: every statistics tab draws', True)

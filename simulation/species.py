@@ -2,6 +2,7 @@
 import presets
 from simulation import report_metrics
 from simulation.habitat_report import Habitat, MIN_SECONDS, FIELDS as HABITAT_FIELDS
+from simulation.selection import Selection
 from simulation.diagnostics import Diagnostics, FIELDS, CAUSES
 from collections import Counter, defaultdict, deque
 import csv
@@ -34,6 +35,7 @@ class Survey:
         self.previous_settings=None
         self.habitat=Habitat(w,(state or {}).get("habitat"))
         self.diag=Diagnostics(w,(state or {}).get("diagnostics"))
+        self.selection=Selection(w,(state or {}).get("selection"))
         opts={**DEFAULTS,**config['evolution']}
         self.delay=max(1,int(opts['csv_interval']))*w.history.hz
         self.required=max(1,int(opts['confirmation_generations']))
@@ -66,7 +68,7 @@ class Survey:
             self.toggle(w)
 
     def snapshot(self):
-        return dict(habitat=self.habitat.snapshot(),diagnostics=self.diag.snapshot(),groups=self.groups,members=self.members,events=list(self.events),
+        return dict(habitat=self.habitat.snapshot(),diagnostics=self.diag.snapshot(),selection=self.selection.snapshot(),groups=self.groups,members=self.members,events=list(self.events),
                     history=list(self.history),features=self.features,
                     counts=[self.start,self.serial,self.cross,self.extinctions])
 
@@ -88,6 +90,7 @@ class Survey:
             parents=[self.members[x] for x in (life.parent,life.second_parent)]
             for x in (life.parent,life.second_parent):
                 report_metrics.add_traits(w,self.diag.total,'parent_',w.lineage.living[x])
+                self.selection.event(w,'parent',w.lineage.living[x])
             g['births']+=1
             if parents[0][0]!=parents[1][0]:
                 self.cross+=1
@@ -107,6 +110,7 @@ class Survey:
         cause=self.diag.death(w,o)
         if cause=='killed':
             report_metrics.add_traits(w,self.diag.total,'killed_',o)
+            self.selection.event(w,'killed',o)
         self.habitat.death(w,o,cause,wet)
         g[cause]=g.get(cause,0)+1
         if not g['n']:
@@ -133,6 +137,8 @@ class Survey:
     def tick(self,w):
         t=w.history.tick
         self.diag.sample(w)
+        if self.groups and t%(5*w.history.hz)==0:
+            self.selection.refresh(w)
         due=self.path and t>=self.next_write
         final=not self.groups
         if due or final or (self.groups and t%(5*w.history.hz)==0):

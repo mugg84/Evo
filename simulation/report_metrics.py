@@ -124,15 +124,20 @@ def summarise(w,animals,seen,traits):
     return row
 
 
+def paired(seen,values,behaviour,rule):
+    """(trait, behaviour) of the living who have been observed enough to compare."""
+    return [(values[uid],d[behaviour]) for uid,d in seen.items()
+            if d[behaviour] is not None
+            and (not d['juvenile'] if rule=='adult' else d['age']>=rule)]
+
+
 def correlations(seen,traits):
     row={}
     for name,trait,behaviour,rule in CORRELATIONS:
         values=traits.get(trait)
         if values is None:
             continue
-        pairs=[(values[uid],d[behaviour]) for uid,d in seen.items()
-               if d[behaviour] is not None
-               and (not d['juvenile'] if rule=='adult' else d['age']>=rule)]
+        pairs=paired(seen,values,behaviour,rule)
         if len(pairs)<MIN_SAMPLE:
             continue
         x,y=np.array(pairs,float).T

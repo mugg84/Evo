@@ -1,6 +1,6 @@
 """Simulation space and food supply, independent of Arcade."""
 from simulation.landscape import Landscape
-from simulation.history import History
+from simulation.history import History, trend
 from simulation import neighbours, accelerator
 from simulation import senses, redesign
 from simulation.mating import Mating, add_decision, trait_rows
@@ -345,6 +345,8 @@ class World:
         for o in self.organisms:
             block = o.brain.hidden[self.extra_start:self.extra_start+redesign.WIDTH]
             block[:] = rng.normal(0.,.18,block.shape)
+
+        self.history.trends[0] = trend(self, 0)  # Every feature now exists.
 
     def inherit_smell(self,a,b):
         if not self.perception.smell:

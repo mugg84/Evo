@@ -2,6 +2,7 @@
 from dataclasses import dataclass, asdict, field
 import numpy as np
 from simulation.genetics import Genes
+from simulation import recent
 
 ARMOUR = dict(initial_armour_pct=18., armour_strength=2., armour_upkeep=.15)
 
@@ -126,6 +127,7 @@ class FoodWeb:
         self.diet_start = world.history.tick
         self.completed = [[0,0] for _ in STRATEGIES]
         self.diet_rows = []
+        self.marks = []  # Recent behaviour (simulation/recent.py).
         self.sample_diets(world)
 
     def sample_diets(self, world):
@@ -133,6 +135,8 @@ class FoodWeb:
         for o in world.organisms:
             counts[self.records[o.uid].strategy()] += 1
         self.diet_rows.append(((world.history.tick-self.diet_start)//world.ticks_per_second,*counts))
+        self.marks.append(recent.mark(world,self))
+        del self.marks[:-recent.MARKS]
 
     def finish_life(self, world, organism):
         # Lives that began before tracking are incomplete. Founders count when
@@ -164,7 +168,8 @@ class FoodWeb:
     def snapshot(self):
         return dict(records={str(k): asdict(v) for k,v in self.records.items()},
                     remains=[asdict(v) for v in self.remains],
-                    diets=dict(start=self.diet_start,rows=self.diet_rows,completed=self.completed),
+                    diets=dict(start=self.diet_start,rows=self.diet_rows,completed=self.completed,
+                               marks=self.marks),
                     trends=dict(start=self.start, rows=self.rows, window=self.window,
                                 own=self.own_energy, other=self.other_energy),
                     strikes=self.strikes, kills=self.kills, meals=self.meals)
@@ -178,6 +183,7 @@ class FoodWeb:
             self.diet_start = d['start']
             self.diet_rows = list(map(tuple,d['rows']))
             self.completed = d['completed']
+            self.marks = recent.restore(d['marks'],world.history.tick)
             elapsed = world.history.tick-self.diet_start
             if (elapsed < 0 or len(self.diet_rows)!=1+elapsed//(5*world.ticks_per_second)
                     or any(len(row)!=1+len(STRATEGIES) for row in self.diet_rows)

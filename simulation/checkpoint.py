@@ -62,7 +62,7 @@ def snapshot(world, config, speed, *, binary=False):
         "recurrence": ([(o.uid, o.brain.feedback.tolist(), o.brain.state.tolist())
                         for o in world.organisms] if world.recurrent_rng is not None else None),
         "survey": world.survey.snapshot() if world.survey else getattr(world,'survey_state',None),
-        "version": 39, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
+        "version": 40, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
         "predation": world.web.snapshot() if getattr(world,"web",None) else None, "lineage": world.lineage.snapshot(world.organisms), "config": config, "speed": speed,
         "rng": {name: rng.bit_generator.state for name, rng in generators(world).items()},
         "recognition": world.recognition.snapshot(world),
@@ -77,7 +77,7 @@ def snapshot(world, config, speed, *, binary=False):
         ],
         "history": dict(tick=history.tick, births=history.births, deaths=history.deaths,
                         life_ticks=history.life_ticks, eaten=history.eaten,
-                        rows=history.rows, window=list(history.window)),
+                        rows=history.rows, trends=history.trends, window=list(history.window)),
     }
 
 
@@ -188,7 +188,7 @@ def load(path, create_world):
         try:
             with zipfile.ZipFile(path) as file:
                 data = json.loads(file.read("state.json"))
-                if data["version"] != 39:
+                if data["version"] != 40:
                     raise ValueError("Start a new world. This save is from an earlier version.")
                 return _restore(data, create_world, file)
         except (zipfile.BadZipFile, RuntimeError) as exc:
@@ -258,7 +258,7 @@ def _restore(data, create_world, file):
     world.structure.next_id = next_id
     upgrade_rng = (np.random.default_rng([config['world']['random_seed'],1550])
                    if data["version"] < 21 else None)
-    if data["version"] == 39:
+    if data["version"] == 40:
         world.organisms = []
         outputs = 3 + int(bool(world.web)) + int(bool(world.rest))
         with file.open("brains.f64") as stream:
@@ -306,7 +306,9 @@ def _restore(data, create_world, file):
     history.eaten = {kind: saved["eaten"][kind] for kind in KINDS}
     history.rows = list(map(tuple, saved["rows"]))
     history.window = deque(map(tuple, saved["window"]), maxlen=12)
+    history.trends = list(map(tuple, saved["trends"]))
     if (len(history.rows) != 1 + history.tick // (5 * history.hz)
+            or len(history.trends) != len(history.rows)
             or len(world.organisms) != config["organisms"]["initial_population"]
             + history.births - history.deaths):
         raise ValueError("Inconsistent history")

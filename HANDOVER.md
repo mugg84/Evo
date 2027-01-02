@@ -1,6 +1,7 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Statistics stage 3: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Settings stages 1-3: validated with real windows on 2027-01-02, committed, not pushed.** Next: user review (section below)
 - **Session 5C (corrections, report automation, validation): implemented, tested and committed locally, not pushed or tagged** (2027-01-01). Next: extended manual playtesting by the user; no further changes until they decide on refinements. Outstanding issues: ROADMAP.md
 - **Session 5B (reports and analyser): committed (`b1c8ba5`), not pushed**
@@ -9,6 +10,17 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Statistics stage 3 (2027-01-02, committed, not pushed; awaiting review)
+
+- **Feeding & Conflict / Last 120 s:** "any" and "mainly" (50%+ of feeding energy, 3+ meals) beside lifetime; recent diet class beside lifetime; rates. "Any" leaves out creatures watched under 60 s. Inspector Diet shows the recent class and strikes/kills
+- **Trends:** swimming, oxygen uptake, temperature optimum and tolerance, night vision, smell (Traits, Over time); generation (Brain & generation)
+- **Selection tab:** parents minus adults alive then, killed minus living then; under 30 events "Too few"; "No clear difference" under 0.1 trait SD or 2 standard errors. Trait against behaviour view (30+ creatures, every 5 s)
+- **Code:** `simulation/recent.py`, `simulation/selection.py` (new). All sampling every 5 s or per birth/kill. CSV unchanged; its older parent/killed sums are kept
+- **Save format 40:** older saves are refused
+- **Checks:** `stats_stage3_tests.py BASE_DIR` and `perf_regress.py BASE_DIR` against `f25af4d`: simulation bit-identical. Suites 1, 2, 3B, 4B, 5A, 5C, settings 1-3, statistics 1-3 pass. 3C / 4A not run (known mismatches)
+- **Overhead:** about 2.5 ms per 5 simulated seconds at 650 alive (0.02 ms/tick); whole-tick timings are too noisy to show it. Save +17 ms and +104 KB, load +20-25 ms at 332 alive
+- **Limits:** window is 115-120 s between samples; selection and trait links are associations (relatives not independent, many traits so some chance results); selection totals are cumulative, not windowed, and restart when the trait set changes (like species tracking)
 
 ## Settings stages 1-3: combined validation (2027-01-02, committed, not pushed)
 

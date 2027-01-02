@@ -294,9 +294,17 @@ class Inspector:
         yield 'Diet', ''
         if 'Diet' in self.expanded:
             if h and tick >= world.web.diet_start:
-                from simulation.predation import STRATEGIES
+                from simulation.predation import STRATEGIES, MIN_FEEDS, Hunter
+                from simulation import recent
                 yield 'Diet (lifetime)', STRATEGIES[h.strategy()]
                 yield 'Feeding events', str(h.feeds)
+                if o:
+                    window, seconds = recent.since(world, world.web, o)
+                    yield f'Diet (last {recent.WINDOW} s)', (
+                        STRATEGIES[Hunter(nonmeat=window.plants, carrion=window.scavenged,
+                                          hunted=window.hunted, feeds=window.meals).strategy()]
+                        if window.meals >= MIN_FEEDS else f'{window.meals} meals: too few')
+                    yield 'Recent strikes / kills', f'{window.strikes} / {window.kills}  in {seconds:.0f} s'
                 total = h.nonmeat+h.carrion+h.hunted
                 yield 'Meat share', f'{(h.carrion+h.hunted)/total:.1%}' if total else '—'
                 for name,val in [('Plants & fungi',h.nonmeat),('Scavenged',h.carrion),('Own kills',h.hunted)]:

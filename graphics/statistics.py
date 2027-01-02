@@ -1,6 +1,6 @@
 """Live dashboard using the existing screen camera and Arcade text cache.
 
-Seven tabs, some split into views. Everything here only reads the world.
+Eight tabs, some split into views. Everything here only reads the world.
 """
 import math
 from collections import defaultdict
@@ -8,10 +8,11 @@ import arcade
 import numpy as np
 from graphics.inspector import adaptation
 from graphics.settings import hit
+from simulation import recent, report_metrics, selection
 from simulation.diagnostics import COSTS, GAINS
 from simulation.habitat_report import BANDS, BINS, MIN_SECONDS
 from simulation.mating import eligible
-from simulation.predation import STRATEGIES, MIN_FEEDS
+from simulation.predation import STRATEGIES, MIN_FEEDS, Hunter
 from simulation.report_metrics import TRAITS
 from simulation.rest import REASONS
 
@@ -34,13 +35,14 @@ ALIVE, FOOD_COUNT, BIRTHS, DEATHS, MEALS, AGE_RECENT, AGE_ALL, TRAIT_BASE = 1, 2
 # Tab, then its views.
 TABS = (('Overview', ()),
         ('Traits', ('Body', 'Digestion & combat', 'Habitat & senses', 'Brain & generation')),
-        ('Feeding & Conflict', ('Diet', 'Getting food', 'Conflict')),
+        ('Feeding & Conflict', ('Diet', 'Getting food', 'Conflict', 'Last 120 s')),
         ('Habitat', ('Inherited adaptation', 'Habitat use', 'Success')),
         ('Behaviour', ('Sleep', 'Day & night', 'Mating')),
+        ('Selection', ('Parents & killed', 'Trait against behaviour')),
         ('Species', ()),
         ('Diagnostics', ()))
-OVERVIEW, TRAIT_TAB, FEEDING, HABITAT, BEHAVIOUR, SPECIES, DIAGNOSTICS = range(len(TABS))
-OVER_TIME_VIEWS = (0, 1)  # Trait views with recorded trends.
+OVERVIEW, TRAIT_TAB, FEEDING, HABITAT, BEHAVIOUR, SELECTION, SPECIES, DIAGNOSTICS = range(len(TABS))
+OVER_TIME_VIEWS = (0, 1, 2)  # Trait views with recorded trends.
 
 # Trait views: (trait name, label, low, high, colour, unit). None bounds mean the gene limits.
 TRAIT_GROUPS = (
@@ -60,6 +62,19 @@ TRAIT_GROUPS = (
      ('thermal_tolerance_C', 'Temperature tolerance', 1, 15, GOLD, ' °C'),
      ('night_gene_mean_pct', 'Night vision', 0, 100, LILAC, '%'),
      ('smell_gene_mean_pct', 'Smell', 0, 100, PINK, '%')))
+TRAIT_NAMES = {name: (label, unit) for group in TRAIT_GROUPS for name, label, _, _, _, unit in group}
+TRAIT_NAMES['neurons'] = ('Hidden neurons', '')
+# Names of the entries of report_metrics.CORRELATIONS.
+LINKS = {'swim_time_wet': ('Swimming', 'Share of life in water'),
+         'uptake_time_wet': ('Water oxygen uptake', 'Share of life in water'),
+         'attack_strike_rate': ('Attack', 'Strikes per minute'),
+         'meat_meat_share': ('Meat digestion', 'Meat share of energy'),
+         'algae_digestion_meal_share': ('Algae digestion', 'Algae share of meals'),
+         'fruit_digestion_meal_share': ('Fruit digestion', 'Fruit share of meals'),
+         'fungi_digestion_meal_share': ('Fungi digestion', 'Fungi share of meals'),
+         'night_gene_night_awake': ('Night vision', 'Nights spent awake'),
+         'size_offspring_rate': ('Size', 'Offspring per minute'),
+         'neurons_offspring_rate': ('Hidden neurons', 'Offspring per minute')}
 fill = arcade.draw_lbwh_rectangle_filled
 
 
@@ -129,6 +144,7 @@ class Statistics:
         self.offset = 0
         self.actions = []           # (rectangle, function), rebuilt by every draw.
         self.charts = {}
+        self.linked = (None, None)  # Cached correlations: (key, rows).
         self.top = 0
 
     # ----- input and shared drawing -----
@@ -197,10 +213,10 @@ class Statistics:
                             lambda j=j: self.views.__setitem__(self.page, j), j == self.views[self.page])
                 x += width+6
         (self.overview, self.traits_tab, self.feeding, self.habitat, self.behaviour,
-         self.species, self.diagnostics)[self.page](world)
+         self.selection_tab, self.species, self.diagnostics)[self.page](world)
 
     def chart(self, key, rect, rows, title, columns, names, colors, fmt=',d', fit=None, cap=None,
-              peaks=False, waiting='No data yet'):
+              peaks=False, waiting='No data yet', floor=0):
         """columns index each row; column 0 of a row is its time in seconds.
 
         fit zooms the y axis to the data with at least that much margin.
@@ -221,7 +237,7 @@ class Statistics:
                       y+h-40-15*(j//per_line), colors[j], 9)
         height -= 15*((len(names)-1)//per_line)
         if cache.plot is None:
-            cache.plot = self._geometry(visible, columns, left, bottom, width, height, end, fit, cap)
+            cache.plot = self._geometry(visible, columns, left, bottom, width, height, end, fit, cap, floor)
         if not cache.plot:
             self.text((key,'wait'), waiting, x+w/2, bottom+height/2, MUTED, 10, 'center')
             return
@@ -238,14 +254,14 @@ class Statistics:
             if points:
                 arcade.draw_circle_filled(*points[-1], 3, colors[j])
 
-    def _geometry(self, visible, columns, left, bottom, width, height, end, fit, cap):
+    def _geometry(self, visible, columns, left, bottom, width, height, end, fit, cap, floor):
         values = [row[c] for row in visible for c in columns if row[c] is not None]
         if not values:
             return ()
         lo, hi = 0, max(1, max(values))
         if fit is not None:
             pad = max((max(values)-min(values))*.1, fit)
-            lo, hi = max(0, min(values)-pad), max(values)+pad
+            lo, hi = max(floor, min(values)-pad), max(values)+pad
         if cap is not None:
             hi = min(cap, hi)
         lines = [[(left+width*r[0]/max(end,1), bottom+height*(r[c]-lo)/(hi-lo))
@@ -359,7 +375,7 @@ class Statistics:
                 self.button(('time', j), label, (x+j*117, self.win.height-124, 111, 27),
                             lambda j=j: setattr(self, 'over_time', bool(j)), self.over_time == bool(j))
             if self.over_time:
-                (self.body_trends if view == 0 else self.diet_trends)(world)
+                (self.body_trends, self.diet_trends, self.habitat_trends)[view](world)
                 return
         specs = []
         for name, label, low, high, colour, unit in TRAIT_GROUPS[view]:
@@ -380,8 +396,7 @@ class Statistics:
         cols = 5 if len(specs) > 6 else 3
         for i, (name, label, data, low, high, colour, unit) in enumerate(specs):
             self.histogram(name, self.cell(i, cols, 2), label, data, low, high, colour, unit)
-        self.note('Inherited values of the living. Bar height = creature count; each chart has its own scale.'
-                  + ('   Trends for these traits are not recorded yet.' if view == 2 else ''))
+        self.note('Inherited values of the living. Bar height = creature count; each chart has its own scale.')
 
     def body_trends(self, world):
         if not world.genetics:
@@ -415,11 +430,27 @@ class Statistics:
                        ('Attack', 'Armour'), (ORANGE, BLUE), fmt='.1f', fit=1, cap=100)
         self.note('Sampled every 5 simulated seconds. Time in min:sec.')
 
+    def habitat_trends(self, world):
+        # Columns of history.trends: time, swim, uptake, optimum, tolerance, night, smell.
+        off = 'Switched off in this world'
+        for i, (key, title, columns, names, colours, fit, floor, cap) in enumerate((
+                ('water', 'Swimming & water oxygen uptake (%), population mean', (1, 2),
+                 ('Swimming', 'Oxygen uptake'), (MINT, BLUE), 1, 0, 100),
+                ('senses', 'Night vision & smell (%), population mean', (5, 6),
+                 ('Night vision', 'Smell'), (LILAC, PINK), 1, 0, 100),
+                ('optimum', 'Temperature optimum (°C), population mean', (3,), ('Optimum',), (ORANGE,), .5, -10, 40),
+                ('tolerance', 'Temperature tolerance (°C), population mean', (4,), ('Tolerance',), (GOLD,), .2, 0, 15))):
+            self.chart(key, self.cell(i,2,2), world.history.trends, title, columns, names, colours,
+                       fmt='.1f', fit=fit, cap=cap, floor=floor, waiting=off)
+        self.note('Inherited values of the living, sampled every 5 simulated seconds. Time in min:sec.')
+
     def brains(self, world):
         rows = world.history.rows
         last = len(rows[0])
-        self.chart('neurons', self.cell(0,1,2), rows, 'Hidden neurons over time', (last-3, last-2, last-1),
+        self.chart('neurons', self.cell(0,2,2), rows, 'Hidden neurons over time', (last-3, last-2, last-1),
                    ('Minimum','Mean','Maximum'), (BLUE,MINT,GOLD), fmt='.1f')
+        self.chart('generations', self.cell(1,2,2), world.history.trends, 'Generation of the living over time',
+                   (7, 8), ('Mean','Highest'), (MINT,GOLD), fmt='.1f')
         records = world.lineage.records
         self.counts('sizes', self.cell(2,2,2), 'Hidden neurons now', [len(o.brain.ids) for o in world.organisms],
                     world.structure.low, world.structure.high)
@@ -432,7 +463,7 @@ class Statistics:
     # ----- Feeding & Conflict -----
 
     def feeding(self, world):
-        (self.diet_view, self.food_view, self.conflict_view)[self.views[FEEDING]](world)
+        (self.diet_view, self.food_view, self.conflict_view, self.recent_view)[self.views[FEEDING]](world)
 
     def diet_view(self, world):
         web = world.web
@@ -499,6 +530,149 @@ class Statistics:
                    [(('Strikes', f'{web.strikes:,}'), WHITE), (('Kills', f'{web.kills:,}'), WHITE),
                     (('Carcasses present now', f'{len(web.remains):,}'), WHITE)])
         self.note('Inherited attack and armour are on the Traits tab, under Digestion & combat.')
+
+    def recent_view(self, world):
+        web = world.web
+        if not web:
+            self.message('Pause with Space and press P to enable predation and diet tracking.')
+            return
+        covered, living = recent.living(world, web)
+        records = [web.records[o.uid] for o, _, _ in living]
+        totals = [recent.counts(h) for h in records]
+        changes = [c for _, c, _ in living]
+        watched = [c for _, c, seconds in living if seconds >= recent.OBSERVED]
+
+        def of(n, total):
+            return f'{n:,} of {total:,}  ({n/total:.0%})' if total else '—'
+
+        def any_of(counts, test):
+            return of(sum(map(test, counts)), len(counts))
+
+        def mainly(counts, index):
+            if index is None:
+                return '—'
+            fed = [c for c in counts if c.meals >= MIN_FEEDS and sum(c[:3]) > 0]
+            return of(sum(c[index] >= recent.RELIES*sum(c[:3]) for c in fed), len(fed))
+        behaviours = (('Ate anything', lambda c: c.meals > 0, None),
+                      ('Ate plants or fungi', lambda c: c.plants > 0, 0),
+                      ('Scavenged', lambda c: c.scavenged > 0, 1),
+                      ('Ate own kill', lambda c: c.hunted > 0, 2),
+                      ('Killed a creature', lambda c: c.kills > 0, None),
+                      ('Attacked', lambda c: c.strikes > 0, None))
+        title = 'Behaviour of the living'
+        if not watched:
+            title += f'  /  insufficient observations: nobody watched for {recent.OBSERVED} s'
+        self.table('behaviour', self.cell(0,1,2), title,
+                   ('Behaviour', f'Any, last {recent.WINDOW} s', f'Mainly, last {recent.WINDOW} s',
+                    'Any, lifetime', 'Mainly, lifetime'),
+                   [((label, any_of(watched, test), mainly(changes, index), any_of(totals, test),
+                      mainly(totals, index)), WHITE) for label, test, index in behaviours])
+
+        def classes(counts):
+            found = [0]*len(STRATEGIES)
+            for c in counts:
+                found[Hunter(nonmeat=c.plants, carrion=c.scavenged, hunted=c.hunted, feeds=c.meals).strategy()] += 1
+            return found
+        labels = STRATEGIES[:-1]+('Too few meals to say',)
+        self.table('diets', self.cell(2,2,2), 'Diet class (meat share of energy)',
+                   ('Class', f'Last {recent.WINDOW} s', 'Lifetime'),
+                   [((label, f'{a:,}', f'{b:,}'), colour) for label, a, b, colour in
+                    zip(labels, classes(changes), classes(totals), (MINT,GOLD,RED,MUTED))])
+        minutes = sum(seconds for _, _, seconds in living)/60
+        hz = world.ticks_per_second
+        lived = sum(world.history.tick-max(o.born_tick, web.diet_start) for o, _, _ in living)/hz/60
+
+        def rate(counts, index, time):
+            return f'{sum(c[index] for c in counts)/time:.2f}' if time else '—'
+
+        def energy(counts, index):
+            total = sum(sum(c[:3]) for c in counts)
+            return share(sum(c[index] for c in counts), total)
+        self.table('rates', self.cell(3,2,2), 'How much, whole population', ('Measure', f'Last {recent.WINDOW} s', 'Lifetime'),
+                   [((label, rate(changes, index, minutes), rate(totals, index, lived)), WHITE)
+                    for label, index in (('Meals per creature-minute', 3), ('Strikes per creature-minute', 4),
+                                         ('Kills per creature-minute', 5))]
+                   + [((label, energy(changes, index), energy(totals, index)), colour) for label, index, colour in
+                      (('Energy from plants & fungi', 0, MINT), ('Energy scavenged', 1, GOLD),
+                       ('Energy from own kills', 2, RED))])
+        self.note(f'Window: {covered:.0f} s.   "Any, last {recent.WINDOW} s" leaves out {len(living)-len(watched):,} watched '
+                  f'under {recent.OBSERVED} s.   Mainly: {recent.RELIES:.0%} or more of feeding energy, {MIN_FEEDS}+ meals.')
+
+    # ----- Selection -----
+
+    def selection_tab(self, world):
+        (self.bred_view, self.linked_view)[self.views[SELECTION]](world)
+
+    def bred_view(self, world):
+        record = world.survey.selection
+        rows = []
+        for name in report_metrics.TRAITS:
+            if name not in record.reference['killed'] and name not in record.sums['killed'] and name not in record.sums['parent']:
+                continue
+            if name in ('tail','fins') and not (world.genetics and world.genetics.appendages):
+                continue
+            if name == 'metabolism' and not (world.genetics and world.genetics.metabolic):
+                continue
+            label, unit = TRAIT_NAMES[name]
+            cells = [label]
+            colour = MUTED
+            for kind in selection.KINDS:
+                _, mean, verdict = record.compare(kind, name)
+                if mean is not None and name in ('tail','fins'):
+                    mean *= 100
+                cells += ['—' if mean is None else f'{mean:+.3g}{unit}', verdict]
+                if verdict in ('Higher','Lower'):
+                    colour = WHITE
+            rows.append((tuple(cells), colour))
+        if not rows:
+            self.message('No living creatures to compare with.')
+            return
+        x, y, w, h = self.cell(0,1,1)
+        bred, killed = record.events['parent'], record.events['killed']
+        self.table('bred', (x, y+15, w, h-15), f'Since tracking began:  {bred:,} parent links  /  {killed:,} killed',
+                   ('Trait', 'Parents − adults', 'Result', 'Killed − living', 'Result'), rows)
+        self.text('method', 'Inherited values against those alive at the time. Parents count once per child; killed means died from strikes.',
+                  18, 33, MUTED, 9)
+        self.note(f'Too few: under {selection.MIN_EVENTS}. No clear difference: small against the trait spread or sampling noise. '
+                  'A difference is not proof of cause.')
+
+    def links(self, world):
+        """Trait against behaviour rows, recomputed every 5 simulated seconds."""
+        key = (world, world.history.tick//(5*world.ticks_per_second))
+        if self.linked[0] != key:
+            traits = {name: {o.uid: value(world, o) for o in world.organisms}
+                      for name, (active, value) in report_metrics.TRAITS.items() if active(world)}
+            seen = {o.uid: report_metrics.observe(world, o) for o in world.organisms}
+            found = report_metrics.correlations(seen, traits)
+            rows = []
+            for name, trait, behaviour, rule in report_metrics.CORRELATIONS:
+                if trait not in traits:
+                    continue
+                n = len(report_metrics.paired(seen, traits[trait], behaviour, rule))
+                if not n and behaviour == 'night_awake':
+                    continue
+                r = found.get('corr_'+name)
+                if r is None:
+                    verdict = 'Too few' if n < report_metrics.MIN_SAMPLE else 'No variation'
+                elif abs(r) < 2/math.sqrt(n):
+                    verdict = 'No clear link'
+                else:
+                    verdict = ('Weak ' if abs(r) < .2 else '')+('positive' if r > 0 else 'negative')
+                    verdict = verdict[0].upper()+verdict[1:]
+                rows.append(((*LINKS[name], '—' if r is None else f'{r:+.2f}', f'{n:,}', verdict),
+                             MUTED if verdict in ('Too few','No variation','No clear link') else WHITE))
+            self.linked = (key, rows)
+        return self.linked[1]
+
+    def linked_view(self, world):
+        rows = self.links(world)
+        if not rows:
+            self.message('No traits with an observed behaviour are switched on in this world.')
+            return
+        self.table('links', self.cell(0,1,1), 'Inherited trait against observed behaviour, the living now',
+                   ('Inherited trait', 'Observed behaviour', 'r', 'Creatures', 'Result'), rows)
+        self.note(f'Needs {report_metrics.MIN_SAMPLE} creatures (60 s old, or adults for offspring). Survivors only; '
+                  'relatives are not independent. Updated every 5 s.')
 
     # ----- Habitat -----
 

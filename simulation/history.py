@@ -1,10 +1,27 @@
 """One history per world. Event windows use simulated time only."""
 from collections import deque
 from simulation.diet import KINDS
+from simulation.report_metrics import TRAITS
 import numpy as np
 
 # A recent mean lifespan from fewer deaths than this is left blank.
 MIN_DEATHS = 5
+# Trend columns after the time: these inherited means, then mean and highest generation.
+TREND_TRAITS = ('swim_mean_pct', 'water_uptake_mean_pct', 'thermal_optimum_C',
+                'thermal_tolerance_C', 'night_gene_mean_pct', 'smell_gene_mean_pct')
+
+
+def trend(world, seconds):
+    living = world.organisms
+    # History is created before the world has every feature; World refreshes the first row.
+    if not living or not hasattr(world, 'recognition'):
+        return (seconds, *[None]*(len(TREND_TRAITS)+2))
+    means = []
+    for name in TREND_TRAITS:
+        active, value = TRAITS[name]
+        means.append(sum(value(world, o) for o in living)/len(living) if active(world) else None)
+    generations = [world.lineage.records[o.uid].generation for o in living]
+    return (seconds, *means, sum(generations)/len(generations), max(generations))
 
 
 def traits(world):
@@ -27,6 +44,7 @@ class History:
         self.eaten = dict.fromkeys(KINDS, 0)
         self.window = deque(maxlen=12)
         self.rows = []
+        self.trends = []  # Same times as rows.
         self.sample(world)
 
     def death(self, organism):
@@ -57,3 +75,4 @@ class History:
         bounds = (min(sizes), sum(sizes)/len(sizes), max(sizes)) if sizes else (None,)*3
         self.rows.append((self.tick // self.hz, len(world.organisms), len(world.food),
                           *rates, recent, lifespan, *means, meat, *bounds))
+        self.trends.append(trend(world, self.tick // self.hz))

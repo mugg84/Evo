@@ -76,6 +76,15 @@ def run(root, name):
         parts = dict(senses=senses[id(world)].hexdigest()[:16], brains=brains.hexdigest()[:16])
         if not everything:
             data.pop('survey')
+        else:
+            # Observation added by statistics stage 3, absent from older baselines.
+            # The reload comparison above still covers it.
+            data.pop('version')
+            data['history'].pop('trends', None)
+            if data['predation']:
+                data['predation']['diets'].pop('marks', None)
+            if data['survey']:
+                data['survey'].pop('selection', None)
         parts.update((key, digest(value)) for key, value in data.items())
         if everything:
             fields = [f for f in world.organisms[0].__dataclass_fields__ if f != 'brain'] if world.organisms else []
