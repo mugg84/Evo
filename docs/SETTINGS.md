@@ -5,7 +5,9 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 
 - **Default** is the factory value: `factory.toml` plus module defaults. "Save as default" writes the
   git-ignored `personal_defaults.toml`, which is used at launch instead and may differ.
-- **Live** means it can be changed in a running world; everything else needs a new world.
+- **Live**: `yes` changes existing creatures or conditions in a running world; `offspring` can also be changed
+  in a running world but acts only on later births; blank needs a new world. A live key stays locked while its
+  feature is off in that world. Each applied change is recorded in the save (time, key, old and new value).
 - "Max" is the editor upper bound in the units shown on screen. A dagger (†) marks a fraction: the file stores
   0–1 and the editor shows %. Simulation code applies the constraints listed in MECHANICS.md.
 
@@ -25,11 +27,11 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `meat_energy` | 1.0 | Food & diet › Foods: Meat energy per unit | 1000000 | yes |
 | `meat_processing_pct` | 0.0 | Food & diet › Food details (advanced): Meat processing loss (%) | 100 | yes |
 | `recovery_pct` | 80.0 | Predation › Tissue & carcasses (advanced): Carcass recovery (%) | 100 | yes |
-| `tissue_limit` | 15.0 | Predation › Tissue & carcasses (advanced): Maximum tissue at size 1 (energy) | 1000000 |  |
+| `tissue_limit` | 15.0 | Predation › Tissue & carcasses (advanced): Maximum tissue at size 1 (energy) | 1000000 | yes |
 | `tissue_growth` | 0.08 | Predation › Tissue & carcasses (advanced): Tissue growth limit (energy/s) | 1000000 | yes |
 | `decay_base` | 0.08 | Predation › Tissue & carcasses (advanced): Carcass base decay (energy/s) | 1000000 | yes |
 | `decay_pct` | 1.5 | Predation › Tissue & carcasses (advanced): Carcass extra decay (%/s) | 100 | yes |
-| `mass_scaling` | 1 | Predation › Tissue & carcasses (advanced): Scale tissue limit by size² | 1 |  |
+| `mass_scaling` | 1 | Predation › Tissue & carcasses (advanced): Scale tissue limit by size² | 1 | yes |
 | `fruit_percent` | 25.0 | Food & diet › Foods: Fruit share of new food (%) | 100 | yes |
 | `fungi_percent` | 25.0 | Food & diet › Foods: Fungi share of new food (%) | 100 | yes |
 | `fruit_energy` | 25.0 | Food & diet › Foods: Fruit energy per item | 1000000 | yes |
@@ -49,8 +51,8 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `initial_population` | 300 | Population & energy › Population: Initial population | 5000 |  |
 | `initial_energy` | 300.0 | Population & energy › Population: Starting energy at size 1 | 1000000 |  |
 | `max_energy` | 300.0 | Population & energy › Population: Energy capacity at size 1 | 1000000 |  |
-| `max_speed` | 60.0 | Population & energy › Movement & reach (advanced): Base speed limit (units/s) | 100000 |  |
-| `max_turn_degrees_per_second` | 180.0 | Population & energy › Movement & reach (advanced): Maximum turn rate (deg/s) | 100000 |  |
+| `max_speed` | 60.0 | Population & energy › Movement & reach (advanced): Base speed limit (units/s) | 100000 | yes |
+| `max_turn_degrees_per_second` | 180.0 | Population & energy › Movement & reach (advanced): Maximum turn rate (deg/s) | 100000 | yes |
 | `basal_energy_per_second` | 0.3 | Population & energy › Energy costs: Basal cost (energy/s) | 1000000 | yes |
 | `extra_energy_per_second_at_max_speed` | 0.6 | Population & energy › Energy costs: Full thrust cost (energy/s) | 1000000 | yes |
 | `feeding_radius` | 7.0 | Population & energy › Movement & reach (advanced): Feeding radius (units) | 100000 | yes |
@@ -92,23 +94,23 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `shelter_energy_pct` | 20.0 | Sleep & shelter › Shelter effects (advanced): Lower sleeping cost in cover (%) | 100 | yes |
 | `sleep_concealment_pct` | 0.0 | Sleep & shelter › Shelter effects (advanced): Extra sleeper concealment (%) | 100 | yes |
 | `vibration` | 1 | Brain & senses › Smell & vibration (advanced): Feel movement | 1 |  |
-| `vibration_land` | 20.0 | Brain & senses › Smell & vibration (advanced): Vibration range on land (units) | 1000 |  |
-| `vibration_water` | 40.0 | Brain & senses › Smell & vibration (advanced): Vibration range in water (units) | 1000 |  |
+| `vibration_land` | 20.0 | Brain & senses › Smell & vibration (advanced): Vibration range on land (units) | 1000 | yes |
+| `vibration_water` | 40.0 | Brain & senses › Smell & vibration (advanced): Vibration range in water (units) | 1000 | yes |
 | `smell` | 1 | Brain & senses › Smell & vibration (advanced): Food and carrion smell | 1 |  |
-| `smell_land` | 45.0 | Brain & senses › Smell & vibration (advanced): Smell range on land (units) | 1000 |  |
-| `smell_water` | 65.0 | Brain & senses › Smell & vibration (advanced): Smell range in water (units) | 1000 |  |
+| `smell_land` | 45.0 | Brain & senses › Smell & vibration (advanced): Smell range on land (units) | 1000 | yes |
+| `smell_water` | 65.0 | Brain & senses › Smell & vibration (advanced): Smell range in water (units) | 1000 | yes |
 | `smell_initial_pct` | 40.0 | Brain & senses › Smell & vibration (advanced): Founder smell sensitivity (%) | 100 |  |
-| `smell_cost` | 0.08 | Brain & senses › Smell & vibration (advanced): Smell cost (energy/s) | 1000000 |  |
+| `smell_cost` | 0.08 | Brain & senses › Smell & vibration (advanced): Smell cost (energy/s) | 1000000 | yes |
 | `pain_input` | 1 | Brain & senses › Vision & contact (advanced): Pain from attacks | 1 |  |
 | `touch_input` | 1 | Brain & senses › Vision & contact (advanced): Creature touch | 1 |  |
 | `night_gene` | 1 | Brain & senses › Night vision (advanced): Heritable night vision | 1 |  |
 | `initial_night_pct` | 5.0 | Brain & senses › Night vision (advanced): Founder night vision (%) | 100 |  |
-| `night_upkeep` | 0.08 | Brain & senses › Night vision (advanced): Night vision cost at 100% (energy/s) | 1000000 |  |
+| `night_upkeep` | 0.08 | Brain & senses › Night vision (advanced): Night vision cost at 100% (energy/s) | 1000000 | yes |
 | `sector_vision` | 1 | Brain & senses › Vision & contact (advanced): Seven visual sectors | 1 |  |
-| `small_food_pct` | 75.0 | Brain & senses › Vision & contact (advanced): Algae sight range (% of sight) | 100 |  |
-| `food_cover_pct` | 35.0 | Brain & senses › Vision & contact (advanced): Food range loss in full cover (%) | 100 |  |
-| `motion_pct` | 25.0 | Brain & senses › Vision & contact (advanced): Still creature range loss (%) | 100 |  |
-| `recognition_seconds` | 1.0 | Brain & senses › Memory (advanced): Remember detected food (s) | 5 |  |
+| `small_food_pct` | 75.0 | Brain & senses › Vision & contact (advanced): Algae sight range (% of sight) | 100 | yes |
+| `food_cover_pct` | 35.0 | Brain & senses › Vision & contact (advanced): Food range loss in full cover (%) | 100 | yes |
+| `motion_pct` | 25.0 | Brain & senses › Vision & contact (advanced): Still creature range loss (%) | 100 | yes |
+| `recognition_seconds` | 1.0 | Brain & senses › Memory (advanced): Remember detected food (s) | 5 | yes |
 | `sensory_memory` | 1 | Brain & senses › Memory (advanced): Sensory memory | 1 |  |
 | `recurrence` | 1 | Brain & senses › Memory (advanced): Recurrent memory | 1 |  |
 | `predation` | 1 | Predation › Predation: Predation | 1 |  |
@@ -117,11 +119,11 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `interactions` | 1 | Brain & senses › Vision & contact (advanced): Creature interactions | 1 |  |
 | `min_neurons` | 4 | Brain & senses › Brain structure & inheritance (advanced): Minimum neurons | 512 |  |
 | `max_neurons` | 24 | Brain & senses › Brain structure & inheritance (advanced): Maximum neurons | 512 |  |
-| `add_neuron_pct` | 2.0 | Brain & senses › Brain structure & inheritance (advanced): Add neuron chance per birth (%) | 100 |  |
-| `remove_neuron_pct` | 2.0 | Brain & senses › Brain structure & inheritance (advanced): Remove neuron chance per birth (%) | 100 |  |
-| `neuron_cost` | 0.0025 | Brain & senses › Brain structure & inheritance (advanced): Cost per neuron (energy/s) | 1000000 |  |
-| `sensory_range` | 110.0 | Brain & senses › Brain & sight: Sight range (units) | 100000 |  |
-| `field_of_vision_degrees` | 180.0 | Brain & senses › Brain & sight: Field of view (deg) | 360 |  |
+| `add_neuron_pct` | 2.0 | Brain & senses › Brain structure & inheritance (advanced): Add neuron chance per birth (%) | 100 | offspring |
+| `remove_neuron_pct` | 2.0 | Brain & senses › Brain structure & inheritance (advanced): Remove neuron chance per birth (%) | 100 | offspring |
+| `neuron_cost` | 0.0025 | Brain & senses › Brain structure & inheritance (advanced): Cost per neuron (energy/s) | 1000000 | yes |
+| `sensory_range` | 110.0 | Brain & senses › Brain & sight: Sight range (units) | 100000 | yes |
+| `field_of_vision_degrees` | 180.0 | Brain & senses › Brain & sight: Field of view (deg) | 360 | yes |
 | `hidden_neurons` | 18 | Brain & senses › Brain & sight: Starting neurons | 512 |  |
 
 ## [evolution]
@@ -130,19 +132,19 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 |---|---|---|---|---|
 | `minimum_mating_age_s` | 200.0 | Reproduction › Birth: Minimum mating age (s) | 100000 | yes |
 | `csv_auto` | 1 | Reports › CSV recording: Start CSV automatically | 1 |  |
-| `csv_interval` | 30 | Reports › CSV recording: CSV interval (simulated s) | 86400 |  |
+| `csv_interval` | 30 | Reports › CSV recording: CSV interval (simulated s) | 86400 | yes |
 | `confirmation_generations` | 3 | Reports › Species detection (advanced): Generations to confirm a species | 1000 |  |
-| `unique_neuron_pct` | 50.0 | Brain & senses › Brain structure & inheritance (advanced): Inherit a unique neuron (%) | 100 |  |
+| `unique_neuron_pct` | 50.0 | Brain & senses › Brain structure & inheritance (advanced): Inherit a unique neuron (%) | 100 | offspring |
 | `willingness_pct` | 40.0 | Reproduction › Willingness & compatibility (advanced): Minimum willingness (%) | 100 | yes |
 | `mate_distance` | 12.0 | Reproduction › Birth: Mating distance (units) | 100000 | yes |
 | `cooldown_seconds` | 30.0 | Reproduction › Birth: Parent cooldown (s) | 100000 | yes |
 | `max_genetic_gap_pct` | 25.0 | Reproduction › Willingness & compatibility (advanced): Maximum genetic difference (%) | 100 |  |
 | `scent_rate` | 2.0 | Reproduction › Mate scent (advanced): Scent release (units/s) | 10000 | yes |
 | `scent_cost` | 0.04 | Reproduction › Mate scent (advanced): Energy per scent unit | 10000 | yes |
-| `scent_diffusion` | 2000.0 | Reproduction › Mate scent (advanced): Scent diffusion (units²/s) | 1000000 |  |
-| `scent_half_life` | 2.0 | Reproduction › Mate scent (advanced): Scent half-life (s) | 10 |  |
-| `scent_range` | 300.0 | Reproduction › Mate scent (advanced): Scent detection range (units) | 100000 |  |
-| `scent_sensitivity` | 200.0 | Reproduction › Mate scent (advanced): Scent detection sensitivity (×) | 100000 |  |
+| `scent_diffusion` | 2000.0 | Reproduction › Mate scent (advanced): Scent diffusion (units²/s) | 1000000 | yes |
+| `scent_half_life` | 2.0 | Reproduction › Mate scent (advanced): Scent half-life (s) | 10 | yes |
+| `scent_range` | 300.0 | Reproduction › Mate scent (advanced): Scent detection range (units) | 100000 | yes |
+| `scent_sensitivity` | 200.0 | Reproduction › Mate scent (advanced): Scent detection sensitivity (×) | 100000 | yes |
 | `instinct_pct` | 50.0 | Reproduction › Birth: Automatic mate steering (%) | 100 | yes |
 | `scent_lifetime_s` | 2.0 | Reproduction › Mate scent (advanced): Scent pulse lifetime (s) | 60 | yes |
 | `scent_compatibility` | 1 | Reproduction › Willingness & compatibility (advanced): Hide incompatible mate scent | 1 | yes |
@@ -155,9 +157,9 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `instinct_injury_stop` | 0.5 | Reproduction › Mate steering limits (advanced): Steering off at recent damage | 100 | yes |
 | `injury_half_life_s` | 5.0 | Reproduction › Mate steering limits (advanced): Injury memory half-life (s) | 3600 | yes |
 | `reproduction_energy_threshold` | 120.0 | Reproduction › Birth: Birth energy threshold at size 1 | 1000000 | yes |
-| `offspring_energy_fraction` | 0.5 † | Reproduction › Birth: Offspring share of parents' mean energy (%) | 100 | yes |
-| `mutation_probability_per_weight` | 0.05 † | Brain & senses › Brain & sight: Weight mutation chance (%) | 100 |  |
-| `mutation_strength` | 0.1 | Brain & senses › Brain & sight: Weight mutation size (SD) | 100 |  |
+| `offspring_energy_fraction` | 0.5 † | Reproduction › Birth: Offspring share of parents' mean energy (%) | 100 | offspring |
+| `mutation_probability_per_weight` | 0.05 † | Brain & senses › Brain & sight: Weight mutation chance (%) | 100 | offspring |
+| `mutation_strength` | 0.1 | Brain & senses › Brain & sight: Weight mutation size (SD) | 100 | offspring |
 
 ## [display]
 
@@ -174,28 +176,28 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `strike_delay` | 0.6 | Predation › Strikes & healing (advanced): Strike cooldown (s) | 60 | yes |
 | `strike_range` | 1.0 | Predation › Strikes & healing (advanced): Strike range (×) | 10 | yes |
 | `heal_rate` | 0.006 † | Predation › Strikes & healing (advanced): Healing (% of full health/s) | 100 | yes |
-| `agility_power` | 1.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Agility turning exponent | 1 |  |
-| `size_turn_power` | 1.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Size turning penalty exponent | 3 |  |
-| `muscle_turn_power` | 0.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Muscle turning boost exponent | 1 |  |
-| `water_shape_extra` | 0.0 | Body & genetics › Shape & metabolism (advanced): Extra water shape exponent | 1 |  |
+| `agility_power` | 1.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Agility turning exponent | 1 | yes |
+| `size_turn_power` | 1.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Size turning penalty exponent | 3 | yes |
+| `muscle_turn_power` | 0.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Muscle turning boost exponent | 1 | yes |
+| `water_shape_extra` | 0.0 | Body & genetics › Shape & metabolism (advanced): Extra water shape exponent | 1 | yes |
 | `agility_upkeep` | 0.1 | Body & genetics › Agility, size & muscle trade-offs (advanced): Agility upkeep at 1 (energy/s) | 1000000 | yes |
-| `size_basal_power` | 1.5 | Body & genetics › Agility, size & muscle trade-offs (advanced): Size basal cost exponent | 3 |  |
-| `muscle_effort_power` | 2.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Muscle movement cost exponent | 4 |  |
-| `fin_saving_pct` | 40.0 | Body & genetics › Tail & fin effects (advanced): Full fin swim cost saving (%) | 75 |  |
+| `size_basal_power` | 1.5 | Body & genetics › Agility, size & muscle trade-offs (advanced): Size basal cost exponent | 3 | yes |
+| `muscle_effort_power` | 2.0 | Body & genetics › Agility, size & muscle trade-offs (advanced): Muscle movement cost exponent | 4 | yes |
+| `fin_saving_pct` | 40.0 | Body & genetics › Tail & fin effects (advanced): Full fin swim cost saving (%) | 75 | yes |
 | `metabolism_enabled` | 1 | Body & genetics › Body genes: Heritable metabolism | 1 |  |
-| `metabolic_speed_exponent` | 0.5 | Body & genetics › Shape & metabolism (advanced): Metabolism speed exponent | 1 |  |
-| `recovery_exponent` | 0.5 | Body & genetics › Shape & metabolism (advanced): Metabolism recovery exponent | 1 |  |
+| `metabolic_speed_exponent` | 0.5 | Body & genetics › Shape & metabolism (advanced): Metabolism speed exponent | 1 | yes |
+| `recovery_exponent` | 0.5 | Body & genetics › Shape & metabolism (advanced): Metabolism recovery exponent | 1 | yes |
 | `shape_enabled` | 1 | Body & genetics › Body genes: Body shape | 1 |  |
-| `shape_exponent` | 0.2 | Body & genetics › Shape & metabolism (advanced): Shape speed and turn exponent | 1 |  |
+| `shape_exponent` | 0.2 | Body & genetics › Shape & metabolism (advanced): Shape speed and turn exponent | 1 | yes |
 | `initial_armour_pct` | 18.0 | Predation › Attack & armour: Founder armour (%) | 100 |  |
 | `armour_strength` | 2.0 | Predation › Attack & armour: Armour protection strength (×) | 100 | yes |
 | `armour_upkeep` | 0.15 | Predation › Attack & armour: Armour upkeep (energy/s) | 1000000 | yes |
 | `appendages` | 1 | Body & genetics › Body genes: Tails & fins | 1 |  |
-| `tail_boost_pct` | 40.0 | Body & genetics › Tail & fin effects (advanced): Full tail speed gain (%) | 100 |  |
-| `tail_cost_pct` | 20.0 | Body & genetics › Tail & fin effects (advanced): Full tail effort cost (%) | 100 |  |
-| `fin_turn_pct` | 60.0 | Body & genetics › Tail & fin effects (advanced): Full fin water turn gain (%) | 100 |  |
-| `fin_drag_pct` | 3.0 | Body & genetics › Tail & fin effects (advanced): Full fin drag (%) | 100 |  |
-| `fin_upkeep` | 0.02 | Body & genetics › Tail & fin effects (advanced): Full fin upkeep (energy/s) | 1000000 |  |
+| `tail_boost_pct` | 40.0 | Body & genetics › Tail & fin effects (advanced): Full tail speed gain (%) | 100 | yes |
+| `tail_cost_pct` | 20.0 | Body & genetics › Tail & fin effects (advanced): Full tail effort cost (%) | 100 | yes |
+| `fin_turn_pct` | 60.0 | Body & genetics › Tail & fin effects (advanced): Full fin water turn gain (%) | 100 | yes |
+| `fin_drag_pct` | 3.0 | Body & genetics › Tail & fin effects (advanced): Full fin drag (%) | 100 | yes |
+| `fin_upkeep` | 0.02 | Body & genetics › Tail & fin effects (advanced): Full fin upkeep (energy/s) | 1000000 | yes |
 | `initial_attack_pct` | 24.0 | Predation › Attack & armour: Founder jaw attack (%) | 100 |  |
 | `initial_meat_pct` | 30.0 | Food & diet › Foods: Founder meat digestion (%) | 100 |  |
 | `jaw_damage` | 2.0 | Predation › Attack & armour: Jaw damage multiplier (×) | 1000000 | yes |
@@ -205,8 +207,8 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `meat_upkeep` | 0.12 | Food & diet › Food details (advanced): Meat digestion upkeep (energy/s) | 1000000 | yes |
 | `enabled` | 1 | Body & genetics › Body genes: Body genes | 1 |  |
 | `variation_pct` | 10.0 | Body & genetics › Body genes: Founder gene spread (%) | 100 |  |
-| `mutation_pct` | 10.0 | Body & genetics › Body genes: Gene mutation chance (%) | 100 |  |
-| `strength_pct` | 5.0 | Body & genetics › Body genes: Gene mutation size (SD, %) | 100 |  |
+| `mutation_pct` | 10.0 | Body & genetics › Body genes: Gene mutation chance (%) | 100 | offspring |
+| `strength_pct` | 5.0 | Body & genetics › Body genes: Gene mutation size (SD, %) | 100 | offspring |
 | `minimum` | 0.5 | Body & genetics › Gene limits (advanced): Minimum gene value (×) | 1 |  |
 | `maximum` | 2.0 | Body & genetics › Gene limits (advanced): Maximum gene value (×) | 3 |  |
 | `sense_share_pct` | 11.0 | Population & energy › Sensing & turning costs (advanced): Sensory share of basal cost (%) | 100 | yes |
@@ -221,8 +223,8 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `fruit_pct` | 80.0 | Food & diet › Foods: Founder fruit digestion (%) | 100 |  |
 | `fungi_pct` | 80.0 | Food & diet › Foods: Founder fungi digestion (%) | 100 |  |
 | `spread_pct` | 10.0 | Food & diet › Digestion genetics (advanced): Founder digestion spread (% points) | 100 |  |
-| `mutation_pct` | 10.0 | Food & diet › Digestion genetics (advanced): Digestion mutation chance (%) | 100 |  |
-| `strength_pct` | 5.0 | Food & diet › Digestion genetics (advanced): Digestion mutation size (% points) | 100 |  |
+| `mutation_pct` | 10.0 | Food & diet › Digestion genetics (advanced): Digestion mutation chance (%) | 100 | offspring |
+| `strength_pct` | 5.0 | Food & diet › Digestion genetics (advanced): Digestion mutation size (% points) | 100 | offspring |
 | `upkeep` | 0.18 | Food & diet › Food details (advanced): Plant and fungus digestion upkeep (energy/s each) | 1000000 | yes |
 
 ## [terrain]
@@ -242,12 +244,12 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | `respiration` | 1 | Respiration › Respiration: Respiration | 1 |  |
 | `temperature` | 1 | Climate › Cycles: Temperature | 1 |  |
 | `day_night` | 1 | Climate › Cycles: Day / night | 1 |  |
-| `day_seconds` | 600 | Climate › Cycles: Day length (s) | 1000000 |  |
+| `day_seconds` | 600 | Climate › Cycles: Day length (s) | 1000000 | yes |
 | `night_vision_pct` | 10.0 | Climate › Light & food through the year (advanced): Night sight range (% of day) | 100 | yes |
 | `land_swing` | 5.0 | Climate › Temperature swing (±°C): Daily land swing (±°C) | 30 | yes |
 | `water_swing` | 1.5 | Climate › Temperature swing (±°C): Daily water swing (±°C) | 30 | yes |
 | `seasons` | 1 | Climate › Cycles: Seasons | 1 |  |
-| `season_days` | 10 | Climate › Cycles: Days per season | 10000 |  |
+| `season_days` | 10 | Climate › Cycles: Days per season | 10000 | yes |
 | `daylight_swing` | 3.0 | Climate › Light & food through the year (advanced): Daylight shift (±h) | 4 | yes |
 | `annual_land` | 8.0 | Climate › Temperature swing (±°C): Seasonal land swing (±°C) | 30 | yes |
 | `annual_water` | 3.0 | Climate › Temperature swing (±°C): Seasonal water swing (±°C) | 30 | yes |

@@ -1,6 +1,7 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Settings stage 4 (more live settings, cycle lengths, change history): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Statistics stage 3: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Settings stages 1-3: validated with real windows on 2027-01-02, committed, not pushed.** Next: user review (section below)
 - **Session 5C (corrections, report automation, validation): implemented, tested and committed locally, not pushed or tagged** (2027-01-01). Next: extended manual playtesting by the user; no further changes until they decide on refinements. Outstanding issues: ROADMAP.md
@@ -10,6 +11,17 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Settings stage 4: more live settings (2027-01-02, committed, not pushed; awaiting review)
+
+- **Live: 141 of 198** in a world with every feature on (was 93). New: the 46 straightforward candidates (list in `settings_stage4_tests.py`, rebuilt from the code; the audit itself was chat only) plus day length and days per season. A setting of an inactive feature stays locked
+- **Classes:** live (solid blue bar), future offspring (dashed violet bar, 10 settings: brain, neuron, body and digestion mutation, unique neuron, offspring share; `setting_rules.FUTURE`), new world (grey). Tooltips say which
+- **Locked (57):** founders 14, features 23, map 9, clock and seed 2, other 9 (energy capacity, gene limits, neuron limits, max genetic difference, species confirmation, starting speed, auto CSV)
+- **Cycle lengths:** day count, time of day, year, place in season and first-day ramp are kept (`Daylight.keep_phase`); the clock anchors may go negative. After a change, season days can turn over at an hour other than 09:00
+- **Change history:** `World.settings_history` (tick, seconds, section, key, name, previous, new), from Apply live and from feature hotkeys (`simulation/settings_log.py`). Saved with the world; no screen or report yet
+- **Save format 41:** older saves are refused
+- **Checks:** `settings_stage4_tests.py` (each live setting applied at tick 0 equals a world created with it over 450 ticks, except the two food shares, which also choose the starting food; genes, brains, reserves, errors, cycles, save/load; `quick` skips the 2 min sweep). `perf_regress.py` against `499cc6c`: bit-identical. Settings 1-4, statistics 1-3, sessions 1, 2, 3B, 4B, 5A, 5C pass (5A, 5C expectations updated for the intended changes). Screenshots at 1200x720, 1280x720, 1630x990. 3C / 4A not run (known mismatches); no sustained benchmark
+- **For discussion:** changes to speed, sight and cost rules hit all living creatures at once; a lowered tissue limit leaves stored tissue; max genetic difference stays locked because it also sets species grouping
 
 ## Statistics stage 3 (2027-01-02, committed, not pushed; awaiting review)
 
