@@ -1299,7 +1299,7 @@ All four stages run. No mechanics or inputs changed. Supersedes the "provisional
 
 | Question | Conclusion | Evidence |
 |---|---|---|
-| Incorrect oxygen regulation? | No | Formula, suffocation times at three tick rates, sleep thresholds, births, save and load; 49 checks in `respiration_tests.py` pass |
+| Incorrect oxygen regulation? | No | Formula, suffocation times at three tick rates, sleep thresholds, births, save and load; 50 checks in `respiration_tests.py` pass |
 | Wrong neural inputs? | No | Every terrain and oxygen input equals an independent reading of the map, day and night; memory slots read the right channels; 116 inputs, no overlap |
 | Physiological limitation? | No, at factory terrain | Ideal escape: 5 of 600 founders and 11 of 2,283 evolved creatures suffocated. No death classed as unavoidable |
 | Insufficient sensory information? | There is no direction to safety. Whether that is the limit is **not established** | Brains are far from the ideal path, but 600 s evolution gives too little selection to show what the existing inputs can support |
@@ -1354,4 +1354,4 @@ Factory founder worlds (600 s): oxygen 0.8% of deaths. Older `redesign-v2` play 
 ### Limits
 - Evolution 600 s per world, 15 worlds; cohorts have no births; terrain at factory settings
 - "Avoidable" is a straight-line estimate ignoring crowding and food; the ideal arm supports it
-- Evolved worlds: `audit_scripts/results_respiration/saves/` (13, ignored by Git)
+- Evolved worlds: `audit_scripts/results_respiration/saves/` (14, ignored by Git)

@@ -19,7 +19,7 @@
 - Conclusions: AUDIT.md, "Oxygen and navigation: consolidated assessment". **No logic or implementation defect; nothing to correct.** No mechanics changed
 - All planned stages ran; no processes are running. Specialist-population and mismatched-swim experiments are not being pursued (user: balancing is out of scope)
 - Open for the user if wanted: terrain look-ahead shrinks at night; longer evolution with specialists before considering any new input
-- Results and 13 evolved worlds: `audit_scripts\results_respiration\` (ignored by Git). Scripts: `navigation_audit.py`, `navigation_report.py`, `respiration_audit.py`, `respiration_tests.py`
+- Results and 14 evolved worlds: `audit_scripts\results_respiration\` (ignored by Git). Scripts: `navigation_audit.py`, `navigation_report.py`, `respiration_audit.py`, `respiration_tests.py`
 - **Ubuntu launch crash fixed** (`1f6728a`): `graphics/renderer.py` overwrote Pyglet's `self._view`. Window tests pass on Windows; the user confirmed the rename on Ubuntu
 
 ## Respiration audit (2027-01-02, committed locally; awaiting review)
