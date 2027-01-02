@@ -1,135 +1,87 @@
-# CSV reports and the analyser
+# Reports and experiments
 
-The CSV exporter is `simulation/species.py` with `diagnostics.py`, `habitat_report.py` and `report_metrics.py`. The
-analyser is `tools/Evolution-CSV-Analyser/`. Reports are written to the git-ignored `reports/` folder.
+**F3** (or the Reports button) opens *Reports & Experiments*. The simulation waits while it is open. Nothing is
+written unless you ask: no automatic reports, no automatic experiments, no CSV.
 
-Reporting and analysis only read the simulation. They draw no random numbers and change no decision.
+Reporting only reads the world. It draws no random numbers and changes no decision.
 
-## Automatic summaries
+## Reports
 
-The game runs the analyser itself on each finished report:
-
-| When | CSV |
-|---|---|
-| F3 or the Report button | written or extended now |
-| Extinction | closed by the game |
-| Stop CSV (Species tab) | the recording just stopped |
-| Restart, load or a changed trait set while recording | the abandoned recording, if its world had run |
-| Closing the window while recording | the recording, if its world had run; the window waits for the summary |
-
-Periodic rows (`csv_interval`) do not start an analysis.
-
-**Files**, all in `reports/`:
-
-| File | Content |
-|---|---|
-| `NAME.csv` | the report |
-| `NAME.md` | its summary, rewritten by each later report of the same recording |
-| `NAME.toml` | settings preset, written when the recording starts |
-| `NAME-tick-N.png` or `NAME.png` | F3 or extinction picture |
-
-A `NAME.md` that the running game did not write is left alone; the summary is then `NAME-2.md`.
-
-**Process.** `graphics/report_analysis.py` starts `analyse_evolution.py --auto CSV SUMMARY BYTES` in a separate,
-below-normal-priority process, one at a time. `BYTES` is the file size when the report was requested, so a recording
-that is still growing is never read half-way through a row. The summary is written to a temporary file and renamed.
-
-**Messages.** The notice bar (and the extinction screen) says `CSV and summary saved` when both exist.
-
-**Errors.** On failure (bad data, missing analyser, process cannot start, over 120 s) the notice says
-`Summary failed, CSV kept` with the reason, and the full error goes to the console. The CSV is not touched, and an
-earlier summary of the same CSV stays, now older than the CSV. To retry, press F3 again, or use the manual analyser.
-A crash or a killed process leaves the CSV without a summary; analyse it manually.
-
-**Manual use** is unchanged: drop a CSV on `Analyse Evolution.bat`, or double-click it to pick files. It saves
-`NAME-summary.md` and never replaces an earlier one.
-
-## Summary size
-
-Tokens are estimated at 3 to 4 characters each. No tokenizer was available, so treat them as rough.
-
-| Report | CSV | Summary | Est. tokens | Previous analyser |
-|---|---|---|---|---|
-| F3 snapshot, before 5B columns | 9 KB | 8,839 chars | 2,200-2,900 | none kept |
-| 48 min run, before 5B columns | 5.9 MB | 9,767 chars | 2,400-3,300 | 9,396 chars |
-| Another long run, before 5B columns | 2.7 MB | 8,223 chars | 2,100-2,700 | 8,319 chars |
-| 5 min run, current columns | 217 KB | 17,088 chars | 4,300-5,700 | not comparable |
-
-The "previous analyser" figures are summaries it had already written for the same CSVs. The current columns add the
-parent and killed, correlation, population, diet and habitat tables, which is most of the difference in the last row.
-Table cells are written without padding (`|a|b|`), which cut that summary from 19,090 characters with no loss of content.
-
-## Rows
-
-| `record` | One per | `group` holds |
+| Choice | File | For |
 |---|---|---|
-| `world` | snapshot (`evolution.csv_interval`) | |
-| `group` | species or candidate (similar inherited traits) per snapshot | number |
-| `cohort` | observed diet and observed habitat band per snapshot | `diet:Herbivore`, `habitat:water` ... |
-| `confirmed`, `extinct` | species event | number |
-| `settings` | live settings change | |
+| Quick Markdown summary | `summary.md` | Uploading to an AI or reading in a minute (about 5,000 characters in a 15 min run) |
+| Detailed Markdown report | `detailed.md` | Configuration, history, distributions, genetics, selection, cohorts, energy, behaviour, limitations |
+| Visual HTML report | `visual_report.html` | One offline file with graphs, ten sections, no scripts; print to PDF from the browser |
 
-Settings are in `settings_json`, on the first row and after every change.
+The chosen types are remembered in `report_state.json`.
 
-**Inherited against observed.** Gene and trait columns are inherited. Diet labels, habitat bands, rates, meals, sleep
-and time in water are observed behaviour. A `diet:` cohort is not a genetic type, and `habitat:` bands come from time
-spent in water, not from the `swim` gene (the older `land_lives` / `land_offspring` columns use the gene).
+**Where they go** (all Git-ignored). Writing again replaces the files; **Keep named copy** writes a separate copy
+under `snapshots/<name>/`.
 
-## Added in Session 5B
+- With an experiment: `experiments/<name>/`
+- Without: `reports/Run <date> <time> seed <n> <id>/`, one folder per world
 
-Values have four decimals. Blank means the feature is off or there is no valid denominator.
+## Experiments
 
-### Trait values (world, group, cohort rows)
+Optional. Create one before starting a simulation or during one, with an optional description and hypothesis.
 
-Every inherited trait now has a mean on all three row types. New to the reports: the three digestion efficiencies,
-`thermal_optimum_C`, `thermal_tolerance_C` and `neurons`. World rows add `<trait>_sd`.
+```
+experiments/<name>/
+  experiment.json        identity, starting point, starting population and ecology
+  initial_settings.toml  settings when it started
+  changes.json           settings changed since
+  saves/                 saves made while it runs (F5 and hourly)
+  summary.md  detailed.md  visual_report.html
+```
 
-*Value:* diet and temperature adaptation could not be seen before. The SD shows whether a steady mean hides growing or
-shrinking variety.
+An identical name gets ` (2)`. **End experiment** writes the chosen reports one last time and detaches it; the
+simulation carries on. Loading a save made before the end does not reopen it. A report covers the experiment's
+period only; selection, day/night and sleep totals count from when tracking began, and say so.
 
-### State and behaviour (world, group, cohort rows)
+## What is recorded
 
-| Columns | Meaning | Value |
+| Data | Step | Kept |
 |---|---|---|
-| `mean_age_s`, `mean_generation`, `max_generation` | living creatures | Age structure; how many generations behind a trait change |
-| `mean_health_pct`, `mean_oxygen_pct`, `mean_fatigue` | living creatures | Injury, suffocation and exhaustion pressure |
-| `observed_min` | combined age of the living members | Exposure denominator for the `life_` totals |
-| `life_offspring`, `life_strikes`, `life_kills`, `life_*_meals`, `life_*_energy` | lifetime totals of the living members | Behaviour of each population, diet and habitat |
-| `completed_lives`, `completed_offspring` | `diet:` rows; deaths of creatures born after diet tracking began | Reproductive success without the survivor bias of living members |
+| Population, food, birth and death rates (`History`) | 5 s | All, as before |
+| Timeline samples: deaths by cause, energy, food types, diets, habitat, trait means and SD | 30 s, doubling | At most 360 samples (`simulation/timeline.py`) |
+| Species confirmed or extinct | Event | Latest 400 |
+| Settings changes | Event | All |
 
-`life_` totals fall when members die. Never difference them over time.
+All of it is in the save, so a loaded world reports its earlier history. Samples are the history: a change that
+comes and goes between two samples is not seen. Nothing is reconstructed for what was not recorded.
 
-### World rows only
+## Events
 
-| Columns | Value |
+`reporting/events.py` finds events when a report is written; adjust `THRESHOLDS` there. Each needs a change that is
+large and lasting (by default 3 samples over 120 s), with minimum numbers of creatures.
+
+| Event | Default |
 |---|---|
-| `algae_present`, `fruit_present`, `fungi_present` | Which food is scarce; total `food` hid this |
-| `carcass_energy` | Meat available, not only the number of carcasses |
-| `death_age_s_sum` | Cumulative; interval difference divided by deaths is mean lifespan |
-| `meat_meals`, `*_meat_meals` | One per eater per carcass, not one per bite |
-| `herbivore`, `omnivore`, `carnivore`, `unclassified` | `group` rows; living members by lifetime diet (meat under 10%, 10 to 90%, over 90%, fewer than 3 meals) |
-| `newborn_unobserved`, `time_wet_*` | Habitat use needs 30 s of observation; younger creatures are counted as unobserved |
-| `sleep_end_<reason>`, `sleep_bout_s_sum` | Cumulative; whether sleep ends by choice or is broken, and bout length |
-| `strike_hits`, `strikes_on_sleepers` | Cumulative; separates evasion from lethality, and predation on sleepers |
-| `parent_sum_<trait>`, `parent_samples` | Cumulative, two samples per birth. Interval parent mean minus population mean shows which traits reproduce |
-| `killed_sum_<trait>`, `killed_samples` | The same for creatures killed: what predation removes |
-| `corr_<name>`, `corr_<name>_n` | Pearson r between an inherited trait and the behaviour it should affect, across the living (n of 30 or more) |
+| Peak | 20% and 20 creatures above the start |
+| Collapse | Down 50% and 20 creatures from the preceding peak (1 min median) |
+| Recovery / bottleneck | Doubled from the low and back to 75% of the peak; bottleneck if the low was a quarter or less |
+| Near extinction, extinction | 10 creatures or 5% of the start; zero |
+| Habitat, diet, meat dependence, own kills | Share moved 20, majority changed, 10, 25 points |
+| Inherited trait | 10 points, 0.1 body multiplier, 2 °C or 2 neurons, and at least 1 starting SD |
+| Food depletion | Below 20% of its early level |
+| Species, settings changes | Recorded events |
 
-The parent and killed sums are the only additions updated between snapshots (once per birth or kill).
+Events are observations. Order in time is never presented as cause.
 
-## Reading the summary
+## Code
 
-- **Highlights** list measurements that crossed a threshold. Text after *Reading* is interpretation.
-  Thresholds: a 30% population fall; a trait mean moving 1 founder SD; a spread that doubles; parents differing from
-  the population by 0.1 SD the same way in every third of the run (30 or more samples each); one cause being 60% of
-  deaths; no births in the last sixth; a food type absent in a quarter of snapshots.
-- A parent difference includes survival to adulthood and anything inherited together with the trait.
-- Correlations use survivors, and relatives are not independent.
-- CSV files without the newer columns still analyse, with those sections left out. Compatibility with older reports is
-  not a requirement.
+`reporting/`: `data.py` (facts shared by all reports), `events.py`, `markdown.py`, `html.py`, `charts.py`,
+`store.py` (folders and experiments). `graphics/reports_panel.py` is the screen. Checks:
+`audit_scripts/reporting_tests.py [OUTPUT_DIR]`.
+
+## Historical CSV files
+
+The game no longer writes or reads CSV, except importing settings from an old report in Settings. Existing files in
+`reports/` are left alone. `tools/Evolution-CSV-Analyser/` still analyses them by hand (drop a CSV on
+`Analyse Evolution.bat`).
 
 ## Limits
 
-- No per-creature rows: trait-to-trait correlations and family histories cannot be rebuilt from a CSV.
+- No per-creature history: families cannot be rebuilt.
 - No spatial data beyond water or land.
-- Cumulative counters are kept in saves and continue after a reload.
+- Long runs get coarser samples. `History` rows and lineage grow with the run, as before.

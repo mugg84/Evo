@@ -48,7 +48,6 @@ def redirect(folder):
 
 def config():
     cfg = copy.deepcopy(configuration.load())
-    cfg['evolution']['csv_auto'] = 0
     return cfg
 
 
@@ -345,10 +344,10 @@ def keyboard(folder):
         check('sound button and F4 toggle and show the state', muted and win.alert
               and off.startswith('Sound off') and on.startswith('Sound on'), f'{off} / {on}')
         click(win, win.report_button)
-        pngs = list((folder/'reports').glob('*.png'))
-        check('Report button writes CSV and PNG and pauses', win.paused and len(pngs) == 1, win.notice)
+        opened = win.browser is not None
         press(win, key.F3)
-        check('F3 still writes a report', 'saved' in win.notice, win.notice)
+        check('Reports button and F3 open and close the panel, writing nothing', opened and win.browser is None
+              and not list((folder/'reports').glob('*.*')))
         shot(win, 'notice')
         press(win, key.F5)
         check('F5 saves', len(list((folder/'saves').glob('*.evo'))) == 1)

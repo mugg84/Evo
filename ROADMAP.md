@@ -40,11 +40,9 @@ Recorded at the end of Session 5C. None is scheduled; each needs a decision. Det
 - Long-term stability is unproven: fatigue often reaches its cap, and some seeds end with small populations.
 
 **Reports and files**
-- With `csv_auto` on, each launch leaves a one-row CSV and preset for the world behind the start-up Settings.
-- A CSV snapshot takes about 11 ms on the simulation thread, every 30 simulated seconds.
-- A crash or a killed process leaves a CSV without a summary; analyse it manually.
+- Reports see only what was sampled: 30 s steps (coarser on very long runs), nothing per creature (docs/REPORTING.md).
+- `History` rows and lineage still grow with run length, as before the reporting redesign.
 - A long file path in a failure notice is shortened; the full error is on the console.
-- Summary token counts are estimates; no tokenizer was available.
 - Settings presets from before Session 4A do not import. Backward compatibility is not required.
 
 **Testing gaps**

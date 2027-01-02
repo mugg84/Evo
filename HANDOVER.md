@@ -1,8 +1,9 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Reporting and experiment redesign (all three stages): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below). Organism snapshot redesign not started
 - **Oxygen and navigation investigation complete: no defect found** (2027-01-02), committed locally, not pushed. Ubuntu crash fix committed separately. Next: user review
-- **Window and display management: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below). Reporting redesign not started
+- **Window and display management: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Settings stage 4 (more live settings, cycle lengths, change history): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Statistics stage 3: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Settings stages 1-3: validated with real windows on 2027-01-02, committed, not pushed.** Next: user review (section below)
@@ -13,6 +14,17 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Reporting and experiment redesign (2027-01-02, committed, not pushed; awaiting review)
+
+- **Use and files:** docs/REPORTING.md. F3 opens Reports & Experiments: `summary.md`, `detailed.md`, `visual_report.html`. No automatic reports, experiments or CSV
+- **Commits:** `3403523` panel, experiments, history (CSV removed); `1acca46` Markdown reports and events; `5ba58d6` HTML report; then tests and docs
+- **Code:** `reporting/`, `graphics/reports_panel.py`, `simulation/timeline.py` (30 s samples, at most 360, step doubles). Event thresholds: `reporting/events.py`. `graphics/report_analysis.py` and `field_report.py` removed; `tools/Evolution-CSV-Analyser/` kept for old CSVs
+- **Save format 42:** older saves are refused
+- **Checks:** `audit_scripts/reporting_tests.py [SHOTS]` (synthetic events, known values, experiments, panel at 1200x720 / 1280x720 / 1630x990, save/load, reported and unreported worlds identical). Settings 1-4, statistics 1-3, sessions 1, 2, 3B, 4B, 5A, 5C, window and respiration tests pass. `perf_regress.py` and statistics 1/3 against `c063b64`: simulation bit-identical. A history sample costs about 5 ms per 30 simulated s at 1150+ creatures. 3C / 4A edited but not run (known mismatches). No sustained benchmark
+- **Examples:** `reports/examples/experiments/Food pulse/` (ignored by Git; 15 simulated min)
+- **Not verified:** Linux folder opening; paper printing (headless Edge PDF: 10 pages, page breaks not viewed)
+- **For discussion:** ending an experiment writes the chosen reports; loading a save made before the end does not reopen it; experiment saves go to its own folder
 
 ## Oxygen and navigation investigation (2027-01-02, complete)
 

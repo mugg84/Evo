@@ -48,7 +48,8 @@ def run(root, name):
     species.ROOT = presets.ROOT = folder/'reports'
     checkpoint.DIRECTORY = folder/'saves'
     config = copy.deepcopy(configuration.load())
-    config['evolution']['csv_auto'] = int(options.get('record', False))
+    if 'csv_auto' in config['evolution']:  # Older trees being compared against.
+        config['evolution']['csv_auto'] = 0
     for section, values in changes.items():
         config[section].update(values)
 
@@ -80,6 +81,8 @@ def run(root, name):
             # Observation added by statistics stage 3, absent from older baselines.
             # The reload comparison above still covers it.
             data.pop('version')
+            data.pop('run', None)
+            data.pop('experiment', None)
             # Added by settings stage 4.
             data.pop('season_ramp', None)
             data.pop('settings_history', None)
@@ -88,6 +91,7 @@ def run(root, name):
                 data['predation']['diets'].pop('marks', None)
             if data['survey']:
                 data['survey'].pop('selection', None)
+                data['survey'].pop('timeline', None)  # Reporting redesign, with the two below.
         parts.update((key, digest(value)) for key, value in data.items())
         if everything:
             fields = [f for f in world.organisms[0].__dataclass_fields__ if f != 'brain'] if world.organisms else []
@@ -122,7 +126,7 @@ def run(root, name):
     book = world.lineage
     final = dict(inspected=inspected.hexdigest()[:16],
                  families=digest([str(book.inspect(uid, world.web)) for uid in range(1, len(book.records))]))
-    if world.survey.path:
+    if getattr(world.survey, 'path', None):
         final['csv'] = hashlib.sha256(world.survey.path.read_bytes()).hexdigest()[:16]
     result = dict(points=points, final=final,
                   alive=len(world.organisms), births=world.history.births, deaths=world.history.deaths,

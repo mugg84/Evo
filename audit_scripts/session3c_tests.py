@@ -24,7 +24,6 @@ from simulation import checkpoint, interventions
 from simulation.species import Survey
 
 BASE = configuration.load()
-BASE['evolution']['csv_auto'] = 0
 FAILED = []
 RATES = (10, 30, 60, 120)
 

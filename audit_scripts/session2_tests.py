@@ -46,7 +46,7 @@ def make(n=1, hz=30, brain=None, water=False):
     cfg['organisms']['initial_population'] = n
     cfg['world']['ticks_per_second'] = hz
     cfg['food'].update(initial_count=0, regeneration_per_second=0.)
-    cfg['evolution'].update(csv_auto=0, minimum_mating_age_s=100000)
+    cfg['evolution'].update(minimum_mating_age_s=100000)
     cfg['brain'].update(brain or {})
     w = create_world(cfg)
     w.shelter.strength[:] = 0.

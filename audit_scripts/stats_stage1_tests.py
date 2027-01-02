@@ -18,10 +18,10 @@ from types import SimpleNamespace
 HERE = Path(__file__).resolve()
 BREED = {'evolution': {'minimum_mating_age_s': 5., 'cooldown_seconds': 3.},
          'genetics': {'jaw_damage': 5.}}
-# name: (ticks, settings, CSV recording). Combat settings give many carcasses.
-SCENARIOS = {'breeding': (2400, BREED, True),
+# name: (ticks, settings). Combat settings give many carcasses.
+SCENARIOS = {'breeding': (2400, BREED),
              'crowded': (900, {**BREED, 'organisms': {'initial_population': 500},
-                               'food': {'initial_count': 700, 'max_count': 700}}, False)}
+                               'food': {'initial_count': 700, 'max_count': 700}})}
 FAILED = []
 
 
@@ -41,9 +41,8 @@ def mechanics(root, name):
     folder = Path(tempfile.mkdtemp())
     species.ROOT = presets.ROOT = folder/'reports'
     checkpoint.DIRECTORY = folder/'saves'
-    ticks, changes, record = SCENARIOS[name]
+    ticks, changes = SCENARIOS[name]
     config = copy.deepcopy(configuration.load())
-    config['evolution']['csv_auto'] = int(record)
     for section, values in changes.items():
         config[section].update(values)
     senses = hashlib.sha256()
@@ -116,7 +115,6 @@ def rules():
     check('under 3 meals is unclassified', diet(5, 0, 0, 2) == 'Unclassified' and diet(5, 0, 0, 3) == 'Herbivore')
 
     config = copy.deepcopy(configuration.load())
-    config['evolution']['csv_auto'] = 0
     w = create_world(config)
     w.survey = species.Survey(w, config)
     hz = w.ticks_per_second
@@ -209,17 +207,6 @@ def rules():
     except ValueError as exc:
         check('previous save format is refused', 'earlier version' in str(exc))
 
-    # CSV columns follow the new classes.
-    w.survey.toggle(w)
-    import csv
-    rows = list(csv.DictReader(w.survey.path.open(encoding='utf-8')))
-    world_row = next(r for r in rows if r['record'] == 'world')
-    groups = [r for r in rows if r['record'] == 'group']
-    check('CSV carries the new diet classes',
-          {'herbivore', 'omnivore', 'carnivore', 'unclassified'} <= set(world_row)
-          and 'scavenger' not in world_row and all(r['diet'] in STRATEGIES for r in groups))
-
-
 def screens(shots):
     import arcade
     import configuration, presets
@@ -241,7 +228,6 @@ def screens(shots):
     for tag, changes, size, seconds in (('full', {}, (1630, 1000), 75), ('small', {}, (1280, 672), 75),
                                         ('bare', {'brain': {'predation': 0}, 'diet': {'enabled': 0}}, (1280, 720), 5)):
         config = copy.deepcopy(configuration.load())
-        config['evolution']['csv_auto'] = 0
         for section, values in {**BREED, **changes}.items():
             config[section].update(values)
         win = experiment.ExperimentWindow(create_world, config)

@@ -27,7 +27,6 @@ from simulation.world import Physiology
 from simulation.brain import Brain
 
 BASE = configuration.load()
-BASE['evolution']['csv_auto'] = 0
 FAILED = []
 
 
@@ -49,7 +48,7 @@ def scenario(name):
     ev.update(minimum_mating_age_s=5., cooldown_seconds=3.)
     if name == 'factory':
         c = configuration.load(configuration.FACTORY)
-        c['evolution'].update(minimum_mating_age_s=5., cooldown_seconds=3., csv_auto=0)
+        c['evolution'].update(minimum_mating_age_s=5., cooldown_seconds=3.)
     elif name == 'large+moisture+limits':
         c['world'].update(width=2800, height=2000)
         c['terrain']['fungi_moisture_range'] = 30.

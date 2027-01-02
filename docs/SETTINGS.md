@@ -131,8 +131,6 @@ Generated from `configuration.load()`, `graphics/setting_layout.py` (places, lab
 | Key | Default | Editor place: label | Max | Live |
 |---|---|---|---|---|
 | `minimum_mating_age_s` | 200.0 | Reproduction › Birth: Minimum mating age (s) | 100000 | yes |
-| `csv_auto` | 1 | Reports › CSV recording: Start CSV automatically | 1 |  |
-| `csv_interval` | 30 | Reports › CSV recording: CSV interval (simulated s) | 86400 | yes |
 | `confirmation_generations` | 3 | Reports › Species detection (advanced): Generations to confirm a species | 1000 |  |
 | `unique_neuron_pct` | 50.0 | Brain & senses › Brain structure & inheritance (advanced): Inherit a unique neuron (%) | 100 | offspring |
 | `willingness_pct` | 40.0 | Reproduction › Willingness & compatibility (advanced): Minimum willingness (%) | 100 | yes |

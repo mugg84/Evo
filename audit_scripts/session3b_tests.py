@@ -20,7 +20,6 @@ from simulation.species import Survey
 from simulation.world import Physiology
 
 BASE = configuration.load()
-BASE['evolution']['csv_auto'] = 0
 FAILED = []
 RATES = (10, 30, 60, 120)
 

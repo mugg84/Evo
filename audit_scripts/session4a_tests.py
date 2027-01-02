@@ -22,7 +22,6 @@ import configuration
 from main import create_world
 
 BASE = configuration.load()
-BASE['evolution']['csv_auto'] = 0
 FAILED = []
 SIZES = ((1400, 1000), (2800, 2000), (4200, 3000))
 

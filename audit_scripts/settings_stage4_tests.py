@@ -40,7 +40,6 @@ NEW = {tuple(k.split('.')) for k in (
     'brain.field_of_vision_degrees '
     'evolution.scent_diffusion evolution.scent_half_life evolution.scent_range evolution.scent_sensitivity '
     'evolution.mutation_probability_per_weight evolution.mutation_strength evolution.unique_neuron_pct '
-    'evolution.csv_interval '
     'genetics.agility_power genetics.size_turn_power genetics.muscle_turn_power genetics.water_shape_extra '
     'genetics.size_basal_power genetics.muscle_effort_power genetics.shape_exponent '
     'genetics.metabolic_speed_exponent genetics.recovery_exponent genetics.tail_boost_pct '
@@ -66,7 +65,7 @@ VALUES = {
     ('brain', 'recognition_seconds'): 4., ('brain', 'field_of_vision_degrees'): 300.,
     ('brain', 'neuron_cost'): .05, ('brain', 'smell_cost'): 2., ('brain', 'night_upkeep'): 2.,
     ('evolution', 'scent_half_life'): 5., ('evolution', 'mutation_probability_per_weight'): .5,
-    ('evolution', 'mutation_strength'): 1., ('evolution', 'csv_interval'): 7,
+    ('evolution', 'mutation_strength'): 1.,
     ('genetics', 'water_shape_extra'): .8, ('genetics', 'muscle_turn_power'): 1.,
     ('genetics', 'agility_power'): .2, ('genetics', 'fin_upkeep'): 2.,
     ('genetics', 'mutation_pct'): 90., ('genetics', 'strength_pct'): 30.,
@@ -76,10 +75,6 @@ VALUES = {
     ('brain', 'wake_oxygen_pct'): 30., ('evolution', 'instinct_fatigue_start'): 1.,
     ('evolution', 'scent_range'): 40.,
 }
-# Acts on the survey only, so the simulation itself must not change.
-NO_SIMULATION_EFFECT = {('evolution', 'csv_interval')}
-
-
 def changed(config, key, value):
     result = copy.deepcopy(config)
     result[key[0]][key[1]] = value
@@ -129,9 +124,9 @@ def classification():
     w = world(copy.deepcopy(BUSY))
     live = fields(w)
     new_live = NEW & live
-    check(f'{len(NEW)} new parameters are live in a full world', len(NEW) == 48 and new_live == NEW,
+    check(f'{len(NEW)} new parameters are live in a full world', len(NEW) == 47 and new_live == NEW,
           str(NEW-live))
-    check('live count with every feature on', len(live) == 141, str(len(live)))
+    check('live count with every feature on', len(live) == 140, str(len(live)))
     check('future offspring settings are all live', FUTURE <= live, str(FUTURE-live))
     ui = editor(BUSY, live=w)
     status = {key: ui.status(INDEX[key]) for key in INDEX}
@@ -192,7 +187,7 @@ def equivalence():
         if not differing(b, untouched):
             inert.append(key)
     check(f'{len(keys)-2} live settings applied live equal a world created with them', not stale, str(stale))
-    unexplained = [k for k in inert if k in NEW-NO_SIMULATION_EFFECT]
+    unexplained = [k for k in inert if k in NEW]
     check('each new setting changes the simulation', not unexplained, str(unexplained))
     print('     no effect within the run (older settings):', [k for k in inert if k not in NEW])
 
@@ -253,7 +248,7 @@ def history():
     check('a change is recorded with time, name, key and both values',
           row == dict(tick=90, seconds=3., section='brain', key='smell_land',
                       name='Smell range on land (units)', previous=BUSY['brain']['smell_land'], new=70.), str(row))
-    check('history does not depend on CSV recording', not w.survey.path and len(w.settings_history) == 1)
+    check('one row per changed setting', len(w.settings_history) == 1)
     good = changed(BUSY, ('brain', 'smell_land'), 70.)
     before = state(w), list(w.settings_history), w.perception, w.structure, w.genetics.trade
     for name, bad in (('neuron chances over 100%', {('brain', 'add_neuron_pct'): 60., ('brain', 'remove_neuron_pct'): 50.}),
@@ -272,18 +267,6 @@ def history():
         except ValueError:
             ok = (state(w), list(w.settings_history), w.perception, w.structure, w.genetics.trade) == before
         check(f'rejected whole, nothing recorded: {name}', ok and w.speed == BUSY['organisms']['max_speed'])
-
-
-def recording():
-    w = world(copy.deepcopy(BUSY))
-    w.survey.toggle(w)
-    run(w, 45)
-    apply(w, changed(BUSY, ('evolution', 'csv_interval'), 7))
-    check('a new CSV interval counts from the change', w.survey.delay == 7*30 and w.survey.next_write == 45+7*30)
-    run(w, 7*30)
-    rows = w.survey.path.read_text(encoding='utf-8').splitlines()
-    times = [r.split(',')[1] for r in rows if r.startswith('world,')]
-    check('snapshots: start, at the change, one interval later', times == ['0.0', '1.5', '8.5'], str(times))
 
 
 def cycles():
@@ -396,7 +379,6 @@ def hotkeys():
 def main():
     classification()
     history()
-    recording()
     w, cfg = mid_run()
     save_load(w, cfg)
     cycles()

@@ -5,7 +5,7 @@ Describes Evolution 1.0-dev on `redesign-v2` as of Session 5C (save version 38).
 - [MECHANICS.md](MECHANICS.md): biology, environment, senses and brain, with formulas
 - [GPU_REFERENCE.md](GPU_REFERENCE.md): order dependence, random streams and other points for a GPU rebuild
 - [SETTINGS.md](SETTINGS.md): every setting with its shipped values
-- [REPORTING.md](REPORTING.md): CSV columns and the analyser in `tools/Evolution-CSV-Analyser/`
+- [REPORTING.md](REPORTING.md): Reports & Experiments: files, recorded history, event thresholds
 - `HANDOVER.md`: decisions, test results and open issues. `AUDIT.md`: audits of the pre-redesign code
 
 Where this document and the code disagree, the code is right.
@@ -21,7 +21,7 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | `main.py` | `create_world(config)`, starts the window, installs crash logging |
 | `configuration.py` | Loads `personal_defaults.toml` if present, otherwise `factory.toml`, over module defaults; "Save as default" |
 | `factory.toml` / `personal_defaults.toml` | Shipped factory defaults (never written) / the user's complete configuration (git-ignored) |
-| `presets.py` | Named presets (`presets/`) and exports (`exports/`); import from TOML or a CSV's `settings_json` |
+| `presets.py` | Named presets (`presets/`) and exports (`exports/`); import from TOML or an old CSV report's `settings_json` |
 | `version.py` | The version identifier (`1.0-dev`) |
 | `crashlog.py` | Unhandled errors and native faults to `crash.log` |
 | `profile_evolution.py` | Headless timing of a saved world (`Profile Evolution.bat`) |
@@ -53,7 +53,7 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | `accelerator.py`, `kernels.c` | Native kernels and their loader |
 | `lineage.py`, `archive.py` | Family records; compressed pages for the dead |
 | `history.py` | 5-second population history |
-| `species.py` | `Survey`: species grouping, CSV reports |
+| `species.py` | `Survey`: species grouping; `timeline.py` keeps the bounded history that reports use |
 | `diagnostics.py`, `habitat_report.py`, `report_metrics.py` | Counters and columns for reports ([REPORTING.md](REPORTING.md)). Observation only |
 | `interventions.py` | Live setting changes between ticks |
 | `checkpoint.py` | Save and load |
@@ -62,8 +62,8 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 
 | Module | Responsibility |
 |---|---|
-| `experiment.py` | Window subclass: extinction handling, live edits, F3 report and F4 sound with their sidebar buttons, report summaries |
-| `report_analysis.py` | Runs the CSV analyser on finished reports in a separate process ([REPORTING.md](REPORTING.md)) |
+| `experiment.py` | Window subclass: extinction handling, live edits, experiments, F3 Reports and F4 sound with their sidebar buttons |
+| `reports_panel.py` | Reports & Experiments screen; the reports themselves are in `reporting/` ([REPORTING.md](REPORTING.md)) |
 | `renderer.py` | Main window: tick scheduling, drawing, sidebar, keys, camera |
 | `screen.py` | Fits the window above the taskbar |
 | `help.py` | F1 controls guide |
@@ -74,7 +74,7 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | `setting_layout.py` | Categories, basic and advanced groups, comparison tables; every editable parameter |
 | `setting_view.py` | Settings screen: search, filters, scrolling, drawing; remembers open sections in `ui_state.json` |
 | `saves.py` | Load browser, save naming, hourly autosave |
-| `inspector.py`, `statistics.py`, `field_report.py` | Creature inspector, charts, PNG report |
+| `inspector.py`, `statistics.py` | Creature inspector, charts |
 | `batch.py` | Many flat shapes in one draw call |
 | `background_music.py` | Music keys F10-F12 |
 
@@ -266,6 +266,6 @@ Not stored, and regenerated from `config`: terrain, shelter, temperature and mob
   a few that are filled in (recording options, minimum mating age, respiratory swing, fin saving, metabolism and sense
   keys). Presets exported before Session 4A are rejected with "Settings keys differ from this build".
 - The version identifier is `version.VERSION`, now `1.0-dev`: a development build of Evolution 1.0. The final release
-  drops `-dev`, on explicit approval only. It appears in the window title, saves (`app_version`), preset headers, CSV rows
+  drops `-dev`, on explicit approval only. It appears in the window title, saves (`app_version`), preset headers, reports
   (`simulation_version`), Markdown summaries, the PNG report and the CPU profile. `pyproject.toml` and `uv.lock` use the
   equivalent `1.0.0.dev0`. The save format number (38) is separate.

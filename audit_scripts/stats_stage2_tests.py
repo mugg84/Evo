@@ -79,7 +79,6 @@ def each_view(stats):
 
 def window(changes, size, seconds):
     config = copy.deepcopy(configuration.load())
-    config['evolution']['csv_auto'] = 0
     for section, values in {**BREED, **changes}.items():
         config[section].update(values)
     win = experiment.ExperimentWindow(create_world, config)

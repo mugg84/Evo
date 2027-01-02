@@ -37,7 +37,6 @@ presets.PRESETS, presets.EXPORTS = Path(SCRATCH.name)/'presets', Path(SCRATCH.na
 presets.ROOT = Path(SCRATCH.name)/'reports'
 setting_view.STATE_FILE = Path(SCRATCH.name)/'ui_state.json'
 BASE = configuration.load(configuration.FACTORY)
-BASE['evolution']['csv_auto'] = 0
 
 
 def check(name, ok, detail=''):
