@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import tomllib
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,7 @@ import presets
 from graphics import experiment, reports_panel
 from graphics.settings import FIELDS
 from main import create_world
-from reporting import events, store
+from reporting import charts, events, store
 from reporting.data import Facts, TRAIT_LABELS
 from simulation import checkpoint, timeline
 from simulation.interventions import apply
@@ -217,10 +218,54 @@ def value_checks(folder):
     for heading in ('History', 'Complete configuration', 'Trait distributions', 'Genetic groups and brains',
                     'Selection comparisons', 'Specialisation', 'Energy budget', 'Behaviour', 'Sample sizes'):
         check(f'detailed report covers {heading}', f'## {heading}' in detailed)
+    visual = paths[2].read_text('utf-8')
+    html_checks('visual report', visual, '1. Overview')
+    check('the visual report states the measured values', f'{w.history.births:,} / {w.history.deaths:,}' in visual
+          and '<polyline' in visual)
+    low, high = charts.scale(0, 733, True)
+    check('axis steps are round', (low, high) == (0, 800) and charts.scale(0, 1, True) == (0, 4)
+          and charts.scale(0, 229) == (0, 400), (low, high, charts.scale(0, 229)))
+    long = [(i, i % 97) for i in range(5000)]
+    thinned = charts.thin(long)
+    check('long series are thinned without losing extremes', len(thinned) <= 400 and max(v for _, v in thinned) == 96
+          and thinned[0] == long[0] and thinned[-1] == long[-1])
     block = detailed.split('```toml\n')[1].split('```')[0]
     check('the configuration listed is complete',
           all(f'{k}=' in block for values in cfg.values() for k in values))
     return w, cfg
+
+
+class Tags(HTMLParser):
+    """Collects what is needed to show the file is complete and self-contained."""
+    VOID = {'meta', 'br'}
+
+    def __init__(self):
+        super().__init__()
+        self.open, self.names, self.external, self.bad = [], [], [], 0
+
+    def handle_starttag(self, tag, attrs):
+        self.names.append(tag)
+        self.external += [v for k, v in attrs if k in ('src', 'href', 'xlink:href')]
+        if tag not in self.VOID:
+            self.open.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.names.append(tag)
+
+    def handle_endtag(self, tag):
+        if not self.open or self.open.pop() != tag:
+            self.bad += 1
+
+
+def html_checks(name, text, heading='1. Experiment overview'):
+    tags = Tags()
+    tags.feed(text)
+    check(f'{name}: well formed HTML', not tags.bad and not tags.open, (tags.bad, tags.open))
+    check(f'{name}: self-contained and without scripts', not tags.external and 'script' not in tags.names
+          and not re.search(r'url\(|@import|https?://', text), tags.external)
+    check(f'{name}: ten sections in order', [int(n) for n in re.findall(r'<h2>(\d+)\.', text)] == list(range(1, 11))
+          and heading in text)
+    check(f'{name}: no undrawable numbers', not re.search(r'(?<![a-z])(nan|inf|None)(?![a-z])', text.split('<main>')[1]))
 
 
 def interference_checks(folder):
@@ -281,7 +326,7 @@ def experiment_checks(folder):
     cfg = config()
     w = headless(cfg, 30*35)
     created = store.ensure_run(w)['created']
-    first = store.start(w, cfg, 'Same name', 'A description', 'A hypothesis')
+    first = store.start(w, cfg, 'Same name', 'A description <script>x</script> & more', 'A hypothesis')
     check('experiment folder and files', first == store.EXPERIMENTS/'Same name' and (first/'saves').is_dir()
           and {p.name for p in first.iterdir()} == {'experiment.json', 'initial_settings.toml', 'changes.json', 'saves'})
     info = json.loads((first/'experiment.json').read_text('utf-8'))
@@ -289,6 +334,8 @@ def experiment_checks(folder):
           len(info['id']) == 12 and info['start_tick'] == 1050 and info['start']['alive'] == len(w.organisms)
           and info['starting_point'].startswith('During an existing simulation') and info['world_created'] == created
           and info['hypothesis'] == 'A hypothesis' and info['start']['traits'])
+    check('typed text is escaped in HTML', '<script>' not in store.write(w, cfg, ['html'])[0].read_text('utf-8'))
+    (first/'visual_report.html').unlink()
     check('initial settings are the ones at the start',
           tomllib.loads((first/'initial_settings.toml').read_text('utf-8')) == cfg)
     new = copy.deepcopy(cfg)
@@ -304,7 +351,8 @@ def experiment_checks(folder):
     check('an experiment covers its own period only', facts.start_t == 35 and facts.population[0][0] == 35
           and facts.total('deaths') == w.history.deaths-info['start']['deaths'])
     check('initial configuration reverts to the starting values', facts.start_config['food']['regeneration_per_second'] == 25)
-    store.write(w, new, ALL)
+    html_checks('experiment', store.write(w, new, ALL)[2].read_text('utf-8'))
+    check('a settings change is marked on the graphs', 'class="marker"' in (first/'visual_report.html').read_text('utf-8'))
     (first/'my notes.txt').write_text('mine', 'utf-8')
     store.write(w, new, ALL)
     check('repeated generation replaces, never accumulates',
@@ -363,6 +411,7 @@ def state_checks(folder):
     w = headless(cfg)
     paths = store.write(w, cfg, ALL, 'running')
     check('a world that has not run yet reports', all(p.stat().st_size > 500 for p in paths))
+    html_checks('unstarted world', paths[2].read_text('utf-8'), '1. Overview')
     for _ in range(100):
         w.step()
     for o in w.organisms:
@@ -372,7 +421,9 @@ def state_checks(folder):
     w.step()
     check('the extinction is sampled at its own tick', w.survey.timeline.samples[-1]['alive'] == 0
           and w.survey.timeline.samples[-1]['tick'] == 101)
-    text = store.write(w, cfg, ALL)[0].read_text('utf-8')
+    extinct = store.write(w, cfg, ALL)
+    html_checks('extinct world', extinct[2].read_text('utf-8'), '1. Overview')
+    text = extinct[0].read_text('utf-8')
     check('extinct world report', 'State when written: extinct' in text and 'Complete extinction' in text)
 
     plain = copy.deepcopy(cfg)
@@ -382,6 +433,7 @@ def state_checks(folder):
     w = headless(plain, 30*40)
     paths = store.write(w, plain, ALL)
     check('report with every optional feature off', 'switched off' in paths[0].read_text('utf-8'))
+    html_checks('every optional feature off', paths[2].read_text('utf-8'), '1. Overview')
 
 
 def reload_without_history(folder):
