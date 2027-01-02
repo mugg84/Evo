@@ -33,7 +33,7 @@ def startup():
     except (OSError, ValueError, TypeError, KeyError) as exc:
         if not PERSONAL.exists():
             raise
-        return load(FACTORY), f"Personal defaults ignored, factory defaults loaded: {str(exc)[:60]}"
+        return load(FACTORY), f"Personal defaults ignored, factory defaults loaded: {str(exc).split(' (at ')[0][:90]}"
 
 
 def save_personal(config):

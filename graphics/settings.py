@@ -99,7 +99,20 @@ class Settings(SettingsView):
             except (OSError,ValueError,KeyError,TypeError):
                 return None
         self.factory = values(configuration.FACTORY)
-        self.personal = values(configuration.PERSONAL) if configuration.PERSONAL.exists() else None
+        mine = values(configuration.PERSONAL) if configuration.PERSONAL.exists() else None
+        # Values startup would reject are not offered for comparison either.
+        self.personal = mine if mine and self.usable(mine) else None
+
+    def usable(self,values):
+        before,live = self.values,self.live
+        self.values,self.live = values,False
+        try:
+            self.read(show=False)
+            return True
+        except ValueError:
+            return False
+        finally:
+            self.values,self.live = before,live
 
     # Comparison.
     def comparisons(self):
@@ -159,7 +172,8 @@ class Settings(SettingsView):
         if matches:
             parts.append('Equals '+' and '.join(matches)+' defaults')
         if self.personal is None:
-            parts.append('No personal defaults saved')
+            parts.append('Personal defaults file is unusable' if configuration.PERSONAL.exists()
+                         else 'No personal defaults saved')
         return '    |    '.join(parts)
 
     def arrange(self):
@@ -595,7 +609,7 @@ class Settings(SettingsView):
         elif symbol in (arcade.key.ENTER, arcade.key.NUM_ENTER):
             return "Apply live" if self.live else self.request("Start simulation")
 
-    def read(self):
+    def read(self,show=True):
         result = deepcopy(self.base)
         for i, (section, key, label, numeric, upper) in enumerate(FIELDS):
             if self.live and i not in self.live_fields:
@@ -611,7 +625,8 @@ class Settings(SettingsView):
                 if not math.isfinite(value) or not low <= value <= upper or (positive and not value):
                     raise ValueError
             except ValueError:
-                self.select(i)
+                if show:
+                    self.select(i)
                 kind = "whole number" if numeric is int else "number"
                 span = (f"above 0, at most {upper*factor:.12g}" if positive else
                         f"between {low*factor:.12g} and {upper*factor:.12g}")

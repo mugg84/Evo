@@ -1111,7 +1111,7 @@ class EvolutionWindow(arcade.Window):
             arcade.draw_lbwh_rectangle_filled(x,y,226,30,THEME["card_bg"])
             self._label("hourly",self.hourly.label(perf_counter()),x+10,y+15,10,
                         THEME["accent_coral" if self.hourly.failed else "accent_mint"],True)
-        if noticing:
+        if noticing and not self.editor:  # Settings has its own footer and buttons there.
             self.ui_camera.use()
             # Never cover the sidebar and its buttons.
             room = self.width if self.editor or self.stats.open or self.fast_view else self.width-self.PANEL

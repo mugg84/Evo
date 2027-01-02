@@ -21,7 +21,7 @@ def startup_config():
             Settings(config, 1630, 1000).read()
         except ValueError as exc:
             config = configuration.load(configuration.FACTORY)
-            warning = f"Personal defaults ignored, factory defaults loaded: {str(exc)[:60]}"
+            warning = f"Personal defaults ignored, factory defaults loaded: {str(exc)[:90]}"
     return config, warning
 
 

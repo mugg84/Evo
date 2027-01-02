@@ -36,7 +36,7 @@ COLUMNS = (
          ("F5", "Quick save"),
          ("F6", "Named save (Enter saves, Esc cancels)"),
          ("F7", "Hourly autosave on / off"),
-         ("F9", "Load a save (↑ ↓, Page keys, Enter, Esc)"),
+         ("F9", "Load a save (arrows, Enter, Esc)"),
      )),
      ("Music", (
          ("F10", "Play / pause"),
@@ -46,7 +46,7 @@ COLUMNS = (
          ("Click / digits", "Select a field and type a value"),
          ("Tab / Shift + Tab", "Next / previous field"),
          ("← →", "Previous / next category"),
-         ("Wheel / PgUp PgDn", "Scroll"),
+         ("Wheel / Page keys", "Scroll"),
          ("/", "Search all settings"),
          ("Delete", "Reset the selected value"),
          ("Space", "Flip the selected switch"),

@@ -102,7 +102,8 @@ def personal():
         configuration.PERSONAL.write_text(text, encoding='utf-8')
         config, warning = main.startup_config()
         check(f'{label} personal file falls back to factory with a warning',
-              config == configuration.load(configuration.FACTORY) and 'ignored' in warning, warning)
+              config == configuration.load(configuration.FACTORY) and 'ignored' in warning
+              and ' (at' not in warning and 'unusable' in editor().describe(), warning)
     configuration.PERSONAL.write_text('[food]\nfruit_energy = 36\n', encoding='utf-8')
     check('a partial personal file is filled from factory', configuration.load()['food']['fruit_energy'] == 36
           and configuration.load()['world']['width'] == 1400)

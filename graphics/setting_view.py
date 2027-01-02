@@ -403,7 +403,7 @@ class SettingsView:
                 if advanced and self.shown is None:
                     title = ('▼  ' if opened else '►  ')+'Advanced: '+title
                 if not opened:
-                    title += f'   ({size} settings{f", {changed} modified" if changed else ""})'
+                    title += f'   ({size} setting{"s"*(size != 1)}{f", {changed} modified" if changed else ""})'
                 self.label(('group', name), title, x+14, middle, self.font, THEME["accent_mint"], bold=True)
             elif line.kind == 'head':
                 column_width = min(200, (width-label_width-16)/len(line.data))
