@@ -80,6 +80,9 @@ def run(root, name):
             # Observation added by statistics stage 3, absent from older baselines.
             # The reload comparison above still covers it.
             data.pop('version')
+            # Added by settings stage 4.
+            data.pop('season_ramp', None)
+            data.pop('settings_history', None)
             data['history'].pop('trends', None)
             if data['predation']:
                 data['predation']['diets'].pop('marks', None)

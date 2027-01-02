@@ -306,7 +306,7 @@ def keyboard(folder):
         win.on_mouse_motion(x - 60, y + h/2, 0, 0)
         shot(win, 'tooltip')
         win.on_draw()
-        tissue = next(i for i, f in enumerate(FIELDS) if f[1] == 'tissue_limit')
+        tissue = next(i for i, f in enumerate(FIELDS) if f[1] == 'max_energy')
         editor.reveal(tissue)
         x, y, w, h = editor.boxes[tissue]
         win.on_mouse_motion(x + 20, y + h/2, 0, 0)

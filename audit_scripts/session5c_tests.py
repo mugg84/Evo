@@ -374,7 +374,7 @@ def save_and_preset(folder):
     path = checkpoint.save(w, cfg, 1.)
     with zipfile.ZipFile(path) as f:
         data = json.loads(f.read('state.json'))
-    check('save carries the app version beside its format number', data['app_version'] == VERSION and data['version'] == 40)
+    check('save carries the app version beside its format number', data['app_version'] == VERSION and data['version'] == 41)
     other, _, _ = checkpoint.load(path, create_world)
     other.survey = species.Survey(other, cfg, vars(other).pop('survey_state', None))
     for _ in range(120):
