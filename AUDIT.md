@@ -1145,3 +1145,147 @@ Synthetic worst case (all creatures eligible, random positions), one call. The s
 - Why do stronger jaws not raise reproduction despite far more meat?
 - What limits births when energy is plentiful: encounters, cooldown or maturity?
 - Does armour still saturate over 30,000+ s with the current architecture, and with higher upkeep?
+
+## Respiration and oxygenation audit (2027-01-02, branch `cpu-optimisation`)
+
+No mechanics, settings or save format changed. Factory settings unless stated. Replaces A5 for the current rules.
+
+### Verdict
+- **No implementation bug found.** The stored oxygen matched the formula on every creature-tick of a 30 s world, and 38 independent checks pass (`audit_scripts/respiration_tests.py`); session 1 and 2 tests pass.
+- **The four "inert" Settings Stage 4 values were a test gap.** That scenario runs 15 s and no creature falls below 0.89 oxygen. With low starting oxygen, `wake_oxygen_pct`, `resume_oxygen_pct`, `instinct_oxygen_low_pct` and `_full_pct` each change the run, and applied live equal a world created with them.
+- **There is hardly any trade-off for a generalist.** Breathing at 0.5 covers demand in both media; specialising risks death and earns little.
+
+### Rules
+`oxygen += (2e - demand) dt / 12`, `demand = 0.52 + 0.74 r/(1+r)`, `e` = `aquatic` in water, `1 - aquatic` on land, `r` = basal + digestion + thrust x movement. Demand lies between 0.52 and 1.26. Below 1 (r < 1.85) an `aquatic` 0.5 creature gains oxygen everywhere.
+
+| Founders, 30 s | Energy rate q10 / 50 / 90 | Uptake needed to break even |
+|---|---|---|
+| Awake | 0.93 / 1.16 / 1.49 | 0.44 / 0.46 / 0.48 |
+| Asleep | 0.56 / 0.60 / 0.66 | 0.39 / 0.40 / 0.41 |
+
+- Full to empty at r = 1.5: uptake 0: 12 s; 0.25: 26 s; 0.4: 73 s; 0.45: 188 s; 0.5: never
+- Body genes move the break-even uptake (full thrust, flat ground): size 0.6-1.6: 0.46-0.49; muscle 0.6-1.6: 0.44-0.52; metabolism 0.6-1.6: 0.45-0.49. The reserve itself does not depend on size
+- The only effect of low oxygen is death at 0: no loss of speed, feeding or mating before that (code reading)
+- Specialising gains: faster refilling (worth nothing once full) and up to 17% of genetic basal cost (`respiratory_swing_pct`), roughly 4-6% of a founder's total use
+- Strikes, armour, jaw, meat and body upkeep, healing and scent cost energy but no oxygen (armour checked; the others by code reading)
+
+### Clone trials
+Fresh brains, fixed (`aquatic`, `swim`) groups of 50 in one world, no births, 200 s, 3 seeds per terrain. Alive at the end (%) / meals per minute alive. Meals are comparable within a column only.
+
+| aquatic, swim | All land | Mixed (45% water) | Large regions (feature 1200) | All water |
+|---|---|---|---|---|
+| 0, 0 | 95 / 11.2 | 19 / 4.1 | 26 / 3.9 | 0 |
+| 0, 1 | 91 / 4.7 | 45 / 3.1 | 46 / 2.4 | 0 |
+| 1, 0 | 0 | 33 / 4.0 | 36 / 4.0 | 99 / 2.5 |
+| 1, 1 | 0 | 21 / 4.5 | 23 / 4.4 | 100 / 6.3 |
+| 0.25, 0.25 | 96 / 6.9 | 43 / 4.4 | 36 / 4.9 | 0 |
+| 0.5, 0.5 | 89 / 6.6 | 100 / 3.7 | 100 / 3.8 | 100 / 4.1 |
+| 0.75, 0.75 | 0 | 35 / 5.2 | 29 / 5.6 | 100 / 4.7 |
+| 0.5, 0 | 93 / 9.9 | 99 / 3.6 | 99 / 3.7 | 100 / 3.9 |
+| 0.5, 1 | 82 / 3.3 | 99 / 3.7 | 99 / 3.8 | 100 / 7.1 |
+
+- Missing deaths were suffocations. High meal rates in short-lived groups are survivorship
+- Even in one-medium worlds the generalist survives nearly as well as the specialist
+- `swim` has a real two-sided trade-off for feeding (land: 0 better; water: 1 better)
+- **Mismatched specialists outlive matched ones in mixed terrain** (0,1: 45% against 0,0: 19%; 1,0: 33% against 1,1: 21%). Being fast in the medium you cannot breathe gets you out of it sooner (time in water 13% against 24% for `aquatic` 0)
+- Larger regions did not help specialists with fresh brains
+- `aquatic` and `swim` are inherited from independently chosen parents, so a matched pair is not kept together
+
+### Behaviour and neural inputs
+- Inputs present and correct: oxygen (105), trend (113), own uptake and swimming (114, 115). Trend is 20 x change per second: weak when drain is slow (about -0.5 at uptake 0.3, about 0 when full), clipped at -1 when severe
+- Water is sensed only as depth here, depth ahead and rise ahead. There is no left/right water input (cover has one), which limits steering back to a safe medium (code reading)
+- Changing only the oxygen input from 1.0 to 0.15: founders slow or speed up about equally (14% / 13%). One evolved population (all land, 600 s, one seed) slows more often than it speeds up (23% / 6%). **Not enough to show an evolved response.** A5 found slowing but no habitat escape under older rules
+- Mate steering (one 120 s mixed run, 101,000 steered creature-ticks): 11.7% were in a draining medium, 2.3% also with the source in the other medium (draining judged at the median rate). No steered creature was below 50% oxygen. No sign of material interference; no paired comparison was run
+
+### Sleep
+- Sleeping roughly halves the energy rate, so uptake 0.40 or more never drains asleep
+- Wake at 25% and the resume lock at 35% behave as specified
+- The oxygen wake matters only to badly mismatched creatures (1 of 2237 wakes in the one evolved run)
+- With a brain that cannot respond, waking speeds death (uptake 0.3 on land: 54.8 s against 58.3 s left asleep). A brain that moves out could gain from it
+
+### Classification
+| Finding | Class |
+|---|---|
+| Stage 4 "inert" settings | Test coverage gap |
+| Generalist covers demand everywhere; specialising pays about 4-6% | Balancing / design assumption |
+| Only consequence of low oxygen is death | Design assumption |
+| Combat and upkeep costs use no oxygen | Questionable biological assumption |
+| No side water sense | Questionable design |
+| Mismatched swim outlives matched | Emergent from the rules; probably not intended |
+| Generalists dominating | Legitimate outcome of the current rules |
+
+### Recommendations (none implemented)
+1. Decide whether specialisation should be possible. If so, the main lever is demand relative to the 0.5 supply (the constants 0.52 and 0.74 are not settings); a bigger reward for matching is the second. Opt-in, new worlds
+2. Decide whether the swim interaction is acceptable
+3. Add a low-oxygen case to `settings_stage4_tests.py` so the four values are covered
+4. Decide whether fighting and armour should cost oxygen
+5. Run the remaining experiments listed in HANDOVER.md, "Overnight respiration investigation", once the machine is free
+
+### Limits
+- Clone trials use fresh brains, 200 s, no reproduction
+- The evolution batch was stopped at the user's request after one run (all land, seed 1: mean `aquatic` 0.498 to 0.463, the expected direction; one seed, so not evidence of selection)
+- No evolved saves exist in this checkout
+- A debug script exited once with a segmentation fault after printing its results (exit 139). 45 later runs with the fault handler on did not repeat it. Cause unknown; may relate to the open crash issue
+
+### Reproducing
+`respiration_audit.py budget | settings | sleep | clones OUT | evolve OUT | summary OUT` (clones took 4.5 minutes, one process).
+
+## Directional navigation and asphyxiation, phase 1 (2027-01-02)
+
+Static inspection and terrain measurements only. No mechanics or inputs changed. No population runs.
+
+### Observed frequency
+Four long play reports from the `redesign-v2` checkout (older code, indicative only): oxygen caused **7.7%, 11.2%, 9.0% and 2.2%** of deaths (latest `world` row of each; runs of 2,190-53,431 s). Land and water deaths split about 55/45.
+
+### What a creature knows about land and water
+| Input | What it gives | Limit |
+|---|---|---|
+| Depth here (`tanh`) | Whether it is in water, and how deep | 0 everywhere on land |
+| Depth ahead | Water at one point straight ahead | One point, at half the sensing range (about 55 units by day) |
+| Rise ahead | Ground higher or lower at that point | A slope along the heading only |
+| Oxygen, trend, own uptake | That it is in trouble | No direction |
+| Memory of average terrain depth | A short history | Not a direction |
+| Food by type, carrion, creatures (sight, 7 sectors) | Fruit and fungi are 90% land-biased, algae water-biased: an indirect cue that crosses media | Depends on food being visible; a creature's medium is not shown |
+| Mate scent direction | Crosses media | Points to mates, not to habitat |
+| Smell of food or carrion, vibration | Nothing | **Same medium only** |
+| Cover left and right | Nothing about water | Separate noise field; only strength is sensed |
+
+- **No input gives the direction of suitable habitat.** There is no left or right terrain sample
+- **Night:** sensing range is multiplied by 0.1-1 by light and the night gene. A founder (night gene 5%) in full darkness probes about 8 units ahead instead of 55
+- The information needed is partly there: turning while reading "rise ahead" finds the slope. This needs a brain that connects oxygen, slope and turning. Whether selection produces that is untested
+
+### How far safety is (terrain only, 20,000 random points, mixed 45% water)
+| | Feature size 250 (factory), 3 seeds | Feature size 1200, 3 seeds |
+|---|---|---|
+| Distance to the other medium, median | 24-43 | 32-91 |
+| 99th percentile | 125-160 | 138-287 |
+| Within 110 units | 89-98% | 59-95% |
+| Depth probe sees it (random heading) | 17-27% | 9-23% |
+| Full slope within 45 degrees of the true direction (chance 25%) | 52-59% | 49-70% |
+| Within 90 degrees (chance 50%) | 81-88% | 78-95% |
+
+The slope figures use both slope components, which a creature only gets by turning.
+
+### Physical ability
+A founder moves about 30 units/s at half thrust (up to 60-80 at full) and turns up to 180 degrees/s. From 75% oxygen at the median energy rate the time left is about 10 s at extraction 0, 17 s at 0.2, 41 s at 0.35 and 7 minutes at 0.45. **At factory terrain nearly every position is physically escapable** if the creature heads the right way (an estimate; the ideal-controller arm tests it).
+
+### Steering and competing behaviour
+- **Nothing steers away from bad air.** The only automatic steering is towards mates; low oxygen only fades it (full above 50%, off below 25%). Oxygen does not change speed
+- Mate steering stays at full strength while a creature is draining but above 50%
+- Sleep stops movement. The oxygen wake at 25% leaves about 3 s at extraction 0 and 6 s at 0.2 (roughly 90-180 units at founder speed)
+- Body contact pushes creatures apart and can move them across a shoreline by small amounts
+
+### Provisional classification (to be tested)
+| Candidate cause | Status |
+|---|---|
+| Physiology: too little oxygen or speed to get out | Unlikely at factory terrain |
+| Navigation: no direction to safety | Plausible; not yet shown |
+| Behaviour: brains have not evolved to use the slope and food cues | Plausible; not yet shown |
+| Legitimate outcome: generalists rarely face the problem, so there is little selection | Consistent with the respiration audit |
+
+### Experiments prepared: `audit_scripts/navigation_audit.py`
+- `cohort`: 200 creatures at 75% oxygen in the wrong medium (extraction 0, 0.2, 0.35, 0.45, both media), births off, identical start for six arms: existing brain, random movement, ideal escape, oxygen level and trend hidden, those plus own uptake hidden, no mate steering. `--save` runs it on an evolved world; `--own-uptake` keeps that world's adaptations
+- `natural`: an unmodified world, following each episode of falling oxygen
+- Per episode: start and end distance, movement towards and away, path length, lowest and final oxygen, estimated and actual escape time, outcome; a suffocation is **avoidable** if the straight-line escape estimated at the start fitted in the time left
+- Verified by `navigation_audit.py check`: predicted full speed equals measured speed; hiding inputs changes what the brain sees and not the physiology; all six arms run
+- Limits: an escape is the first 1 s in safe habitat (later returns are not counted); the estimate ignores obstacles, food and crowding; random and ideal arms never sleep

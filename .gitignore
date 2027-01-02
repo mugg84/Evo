@@ -9,3 +9,5 @@ presets/
 exports/
 ui_state.json
 display_state.json
+# Generated audit results and saved worlds.
+audit_scripts/results_respiration/
