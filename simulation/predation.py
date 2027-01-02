@@ -292,9 +292,12 @@ class FoodWeb:
             diag.total['body_upkeep']+=initial-float(energy.sum())
         # Decide all strikes before applying wounds, so mutual kills are possible.
         wounds = {}
+        urges = urge.tolist()  # Most creatures do not want to strike.
         for a,b,d in getattr(frame,'targets',()):
+            if urges[a] <= TRIGGER:
+                continue
             h = stats[a]
-            if (urge[a] <= TRIGGER or tick < h.ready or energy[a]<=0 or oxygen[a]<=0
+            if (tick < h.ready or energy[a]<=0 or oxygen[a]<=0
                     or energy[b]<=0 or oxygen[b]<=0):
                 continue
             attacker, victim = pop[a],pop[b]
@@ -368,8 +371,9 @@ class FoodWeb:
                 h.hunted += gain
             fed.add(i)
             self.meals += 1
-        for i,h in enumerate(stats):
-            if energy[i]<=0 or oxygen[i]<=0 or h.health<=0:
+        # Each pass changes only its own creature's energy, so a copy is safe to test.
+        for i,(h,reserve,air) in enumerate(zip(stats,energy.tolist(),oxygen)):
+            if reserve<=0 or air<=0 or h.health<=0:
                 if diag:
                     diag.total['reserve_at_death']+=max(0.,float(energy[i]))
                     diag.total['unpaid_cost']+=max(0.,-float(energy[i]))
