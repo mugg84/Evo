@@ -13,6 +13,7 @@ import configuration
 from graphics.visuals import THEME
 from graphics.tooltips import TEXTS
 from graphics.setting_layout import CATEGORIES, Span, cells
+from graphics.setting_rules import FUTURE
 
 # Which advanced groups are open, remembered between visits and launches.
 STATE_FILE = configuration.PERSONAL.with_name('ui_state.json')
@@ -320,7 +321,7 @@ class SettingsView:
                    if self.has_world else
                    "Start simulation uses your edits in a new world. Restart uses the previous settings.")
         note = self.error or self.notice or (
-            "Blue fields affect this run. Grey fields are locked. Enter applies edits. Esc discards them."
+            "Marked fields can change in this run. Grey fields are locked. Enter applies edits. Esc discards them."
             if self.live else default)
         self.label("message", note, left, 66, 12 if self.width >= 1180 else 10,
                    THEME["accent_coral" if self.error else "text_secondary"])
@@ -371,14 +372,17 @@ class SettingsView:
             if count:
                 self.label(('count', page), str(count), x+w-18, y+h/2, 11,
                            THEME["accent_mint"], True)
-        legend = (("live_setting", "Live during a run"),
-                  ("locked_border", "Locked" if self.live else "Grey: locked"),
+        legend = (("live_setting", "Solid bar: live"), ("future_setting", "Dashed: future offspring"),
+                  ("locked_border", "Grey: locked (new world)" if self.live else "No bar: new world only"),
                   ("accent_mint", "Underline: modified"), ("accent_amber", "Dot: no effect or skipped"))
         y = self.categories[-1][1]-18
         for n, (colour, text) in enumerate(legend):
             if y-n*18 < self.bottom:
                 break
-            fill(self.left+4, y-n*18-5, 4, 10, THEME[colour])
+            if colour == "future_setting":
+                self.draw_dashes(self.left+4, y-n*18-5, 10)
+            else:
+                fill(self.left+4, y-n*18-5, 4, 10, THEME[colour])
             self.label(('legend', n), text, self.left+16, y-n*18, 10, THEME["text_secondary"])
 
     def draw_content(self):
@@ -437,7 +441,18 @@ class SettingsView:
             fill(*bar[1], THEME["input_hover_border"])
 
     def ink(self, i):
-        return "text_muted" if self.locked(i) else "live_setting" if self.live_ok(i) else "text_primary"
+        if self.locked(i):
+            return "text_muted"
+        return self.marker(i) if self.live_ok(i) else "text_primary"
+
+    def marker(self, i):
+        """Theme colour of a live-editable field: existing creatures, or later births only."""
+        return "future_setting" if FIELDS[i][:2] in FUTURE else "live_setting"
+
+    def draw_dashes(self, x, y, height):
+        dash = height*.36
+        for bottom in (y, y+height-dash):
+            arcade.draw_lbwh_rectangle_filled(x, bottom, 4, dash, THEME["future_setting"])
 
     def draw_value(self, i):
         fill = arcade.draw_lbwh_rectangle_filled
@@ -454,7 +469,10 @@ class SettingsView:
                        "accent_mint" if active else "input_hover_border" if hover else "input_border"]
         arcade.draw_lbwh_rectangle_outline(x, y, w, h, border, 2 if active else 1)
         if live:
-            fill(x, y, 4, h, THEME["live_setting"])
+            if self.marker(i) == "future_setting":
+                self.draw_dashes(x, y, h)
+            else:
+                fill(x, y, 4, h, THEME["live_setting"])
         if self.modified(i):
             fill(x, y-2, w, 3, THEME["accent_mint"])
         self.label(('value', i), value, x+w/2-(6 if locked else 0), y+h/2, min(self.font, 13),
@@ -502,7 +520,7 @@ class SettingsView:
         parts = [(('tip_title', i), title, THEME["text_primary"], True),
                  (('tip_body', i), TEXTS[section, key], THEME["text_secondary"], False),
                  (('tip_status', i, live), self.status(i),
-                  THEME["live_setting" if live else "text_muted"], False),
+                  THEME[self.marker(i) if live else "text_muted"], False),
                  (('tip_refs', i), self.reference_note(i), THEME["text_secondary"], False)]
         notes = [self.inactive_note(i),
                  f'Skipped on load: {self.skipped[i]}' if i in self.skipped else None]
