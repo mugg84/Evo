@@ -1,4 +1,6 @@
 """Directional sight, independent of physical contact and motor decisions."""
+from itertools import repeat
+
 import numpy as np
 
 SECTORS = 7
@@ -101,15 +103,25 @@ class Recognition:
         if tick % w.ticks_per_second == 0:
             cutoff=tick-self.window(w)
             self.seen={key:entry for key,entry in self.seen.items() if entry[1]>=cutoff}
-        for items,rows,cols,source in frame.sightings:
-            for i,j in zip(rows.tolist(),cols.tolist()):
-                if awake[i]:
-                    item=items[j]
-                    # Holding the object until pruning prevents id reuse.
-                    key=(w.organisms[i].uid,id(item))
-                    old=self.seen.get(key)
-                    mask=source | old[2] if old and old[1]==tick else source
-                    self.seen[key]=(item,tick,mask)
+        # Runs for every creature-item pair each tick. A key is (creature, item);
+        # the entry holds the object until pruning, which prevents id reuse.
+        uids=[o.uid for o in w.organisms]
+        seen=self.seen
+        get=seen.get
+        # Sight first, in bulk: every sighting of an item shares one entry.
+        # Scent then adds its mark, so the order of the two senses does not matter.
+        for items,rows,cols,source in sorted(frame.sightings,key=lambda batch: batch[3]):
+            keep=awake[rows]
+            i,j=rows[keep].tolist(),cols[keep].tolist()
+            ids=list(map(id,items))
+            keys=zip(map(uids.__getitem__,i),map(ids.__getitem__,j))
+            if source==SIGHT:
+                entries=list(zip(items,repeat(tick),repeat(source)))
+                seen.update(zip(keys,map(entries.__getitem__,j)))
+                continue
+            for key,k in zip(keys,j):
+                old=get(key)
+                seen[key]=(items[k],tick,source if old is None or old[1]!=tick else source | old[2])
 
     def age(self,w,o,item):
         entry=self.seen.get((o.uid,id(item)))
