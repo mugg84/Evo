@@ -21,6 +21,7 @@ from pyglet.window import key
 
 import configuration
 import presets
+from graphics import setting_view
 from graphics.renderer import EvolutionWindow
 from graphics.setting_rules import LOWS, NEEDS, POSITIVE
 from graphics.settings import FIELDS, INDEX, PAGES, Settings
@@ -34,6 +35,7 @@ SCRATCH = tempfile.TemporaryDirectory()
 configuration.PERSONAL = Path(SCRATCH.name)/'personal_defaults.toml'
 presets.PRESETS, presets.EXPORTS = Path(SCRATCH.name)/'presets', Path(SCRATCH.name)/'exports'
 presets.ROOT = Path(SCRATCH.name)/'reports'
+setting_view.STATE_FILE = Path(SCRATCH.name)/'ui_state.json'
 BASE = configuration.load(configuration.FACTORY)
 BASE['evolution']['csv_auto'] = 0
 
@@ -66,10 +68,14 @@ def click(ui, rect):
     return ui.click(x + w/2, y + h/2)
 
 
+def box(ui, i):
+    """The field's rectangle, after bringing it on screen."""
+    ui.reveal(i)
+    return ui.boxes[i]
+
+
 def click_field(ui, section, name):
-    i = at(section, name)
-    ui.page = ui.pages[i]
-    return click(ui, ui.boxes[i])
+    return click(ui, box(ui, at(section, name)))
 
 
 def type_in(ui, text):
@@ -107,12 +113,12 @@ def live_locking(w):
     locked = [i for i, f in enumerate(FIELDS) if f[:2] not in allowed]
     before = list(ui.values)
     for i in locked:
-        ui.page = ui.pages[i]
-        click(ui, ui.boxes[i])
+        click(ui, box(ui, i))
         force(ui, i, '1')
         ui.select(i)
         ui.text('7')
     check(f'{len(locked)} locked fields resist click, typing, Backspace, Space and toggle', ui.values == before)
+    ui.expand_all()
     seen = set()
     for delta in (0, key.MOD_SHIFT):
         for _ in range(len(FIELDS)):
@@ -126,11 +132,11 @@ def live_locking(w):
     type_in(ui, '31')
     check('Enter applies live, never replaces', ui.key(key.ENTER, 0) == 'Apply live')
     ui.select(at('evolution', 'offspring_energy_fraction'))
-    ui.text('5')
+    type_in(ui, '500')
     message = rejected(ui)
     check('an invalid live value keeps the other edits', 'Offspring' in message
           and ui.values[at('food', 'fruit_energy')] == '31', message)
-    ui.values[at('evolution', 'offspring_energy_fraction')] = '0.5'
+    ui.values[at('evolution', 'offspring_energy_fraction')] = '50'
     ui.values[at('world', 'width')] = '4000'  # Tampered: must not reach the result.
     check('live read keeps the world\'s own locked values', ui.read()['world']['width'] == BASE['world']['width'])
     odd = copy.deepcopy(BASE)
@@ -166,7 +172,7 @@ def new_world_setup(w):
     click(ui, ui.buttons['Start simulation'])
     check('Replace world returns the action',
           click(ui, ui.dialog_buttons['yes']) == 'Start simulation')
-    ui.values[at('evolution', 'offspring_energy_fraction')] = '5'
+    ui.values[at('evolution', 'offspring_energy_fraction')] = '500'
     click(ui, ui.buttons['Start simulation'])
     check('invalid settings are reported before any confirmation', ui.confirm is None and 'Offspring' in ui.error)
     click(ui, ui.tools['Back to live'])
@@ -214,7 +220,7 @@ def ranges():
             check(f'range message for {s}.{k}', False, message)
     check('values below each minimum are rejected with the field label', not any('range message' in f for f in FAILED))
     ui = editor()
-    ui.values[at('brain', 'sleep_wake')] = '0.9'
+    ui.values[at('brain', 'sleep_wake')] = '90'
     message = rejected(ui)
     check('rule messages use labels, not key names', 'sleep_' not in message and "'Wake below" in message, message)
     factory = configuration.load(configuration.FACTORY)
@@ -304,7 +310,7 @@ def stubbed(run):
         content_height = 14
 
         def __init__(self, text, x, y, color, size, **_):
-            self.text, self.color = text, color
+            self.text, self.color, self.position = text, color, (x, y)
 
         def draw(self):
             pass
@@ -324,22 +330,23 @@ def stubbed(run):
 
 
 def drawing(w):
-    """Every page in every mode."""
+    """Every category in every mode."""
     def show():
         setup = editor(live=w)
         setup.open_setup()
         for ui in (editor(), editor(live=w), setup):
+            ui.expand_all()
             for page in range(len(PAGES)):
-                ui.page = page
                 for i in ui.indices[page]:
+                    ui.reveal(i)
                     ui.hover_field = i
                     ui.draw()
         click(setup, setup.buttons['Restart'])
         setup.draw()
         live = editor(live=w)
         live.defaults_action('Restore factory settings')
+        live.reveal(at('world', 'width'))
         live.hover_field = at('world', 'width')
-        live.page = live.pages[live.hover_field]
         live.draw()
     stubbed(show)
     check('all pages, tooltips and the dialog draw', True)

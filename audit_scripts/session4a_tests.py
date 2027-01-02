@@ -285,7 +285,8 @@ def window(shots):
                              pyglet.display.get_display().get_default_screen().get_scale())
     check('default window size', (win.width, win.height) == wanted, f'{win.width}x{win.height}')
     win.on_draw()
-    win.editor.values = [str(cfg[s][k]) for s, k, *_ in __import__('graphics.settings').settings.FIELDS]
+    win.editor.values = [win.editor.display(i, cfg[s][k]) for i, (s, k, *_)
+                         in enumerate(__import__('graphics.settings').settings.FIELDS)]
     win._action('Start simulation')
     c = win.camera_ctrl
     check('Start simulation rebuilds camera for the new world',
@@ -403,7 +404,7 @@ def window(shots):
         shot('wide_islands.png')
         from graphics.settings import Settings, PAGES
         win.editor = Settings(win.run_config, win.width, win.height)
-        for name in ('Habitat', 'Food'):
+        for name in ('World', 'Food & diet'):
             win.editor.page = [p[0] for p in PAGES].index(name)
             shot(f'settings_{name}.png')
         win.editor = None
@@ -439,7 +440,7 @@ def settings_and_presets():
             ok = True
         check(f'settings page rejects {k} {v}', ok)
     ui.defaults_action('Restore factory settings')
-    check('factory reset restores', [ui.values[at(s, k)] for s, k, _ in new] == ['1400', '1000', '250.0', '0.0', '90.0', '0'])
+    check('factory reset restores', [ui.values[at(s, k)] for s, k, _ in new] == ['1400', '1000', '250', '0', '90', '0'])
     with tempfile.TemporaryDirectory() as folder:
         path = presets.save(draft, Path(folder)/'preset.toml')
         values = presets.load(path, BASE, FIELDS)

@@ -361,6 +361,8 @@ class EvolutionWindow(arcade.Window):
             return
         if self.browser:
             self.browser.choose(-int(scroll_y))
+        elif self.editor:
+            self.editor.scroll(scroll_y)
         elif not self.editor and not self.stats.open:
             if self.inspector.uid and x >= self.width - self.PANEL:
                 view = self.inspector

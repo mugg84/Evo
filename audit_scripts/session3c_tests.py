@@ -154,11 +154,11 @@ def main():
     keys = [(s, k) for s, k, *_ in FIELDS]
     ui = Settings(copy.deepcopy(BASE), 1600, 900)
     at = {k: keys.index(('genetics', k)) for k in ('jaw_damage', 'strike_range', 'heal_rate')}
-    ui.values[at['jaw_damage']], ui.values[at['strike_range']], ui.values[at['heal_rate']] = '3.5', '1.5', '0.01'
+    ui.values[at['jaw_damage']], ui.values[at['strike_range']], ui.values[at['heal_rate']] = '3.5', '1.5', '1'  # Healing is shown as %.
     read = ui.read()['genetics']
     check('settings page reads fields', (read['strike_range'], read['heal_rate']) == (1.5, .01))
     ui.defaults_action('Restore factory settings')
-    check('factory reset restores', [ui.values[at[k]] for k in at] == ['2.0', '1.0', '0.006'],
+    check('factory reset restores', [ui.values[at[k]] for k in at] == ['2', '1', '0.6'],
           str([ui.values[at[k]] for k in at]))
     with tempfile.TemporaryDirectory() as folder:
         path = presets.save(draft, Path(folder)/'preset.toml')

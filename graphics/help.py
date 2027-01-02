@@ -45,7 +45,10 @@ COLUMNS = (
      ("Settings editor", (
          ("Click / digits", "Select a field and type a value"),
          ("Tab / Shift + Tab", "Next / previous field"),
-         ("← →", "Previous / next page"),
+         ("← →", "Previous / next category"),
+         ("Wheel / PgUp PgDn", "Scroll"),
+         ("/", "Search all settings"),
+         ("Delete", "Reset the selected value"),
          ("Space", "Flip the selected switch"),
          ("Enter / Esc", "Start or apply / cancel"),
      ))),

@@ -19,9 +19,9 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | File | Responsibility |
 |---|---|
 | `main.py` | `create_world(config)`, starts the window, installs crash logging |
-| `configuration.py` | Loads `config.toml` over `factory.toml` and module defaults; "Save as default" |
-| `config.toml` / `factory.toml` | Saved user defaults / factory settings |
-| `presets.py` | Export of settings to `reports/*.toml`; import from TOML or a CSV's `settings_json` |
+| `configuration.py` | Loads `personal_defaults.toml` if present, otherwise `factory.toml`, over module defaults; "Save as default" |
+| `factory.toml` / `personal_defaults.toml` | Shipped factory defaults (never written) / the user's complete configuration (git-ignored) |
+| `presets.py` | Named presets (`presets/`) and exports (`exports/`); import from TOML or a CSV's `settings_json` |
 | `version.py` | The version identifier (`1.0-dev`) |
 | `crashlog.py` | Unhandled errors and native faults to `crash.log` |
 | `profile_evolution.py` | Headless timing of a saved world (`Profile Evolution.bat`) |
@@ -70,7 +70,9 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | `tooltips.py` | Hover text for every setting |
 | `visuals.py` | Sprites, theme, camera controller, motion animation |
 | `landscape.py` | Terrain, shelter and heat map images |
-| `settings.py` | Settings editor (draft only) |
+| `settings.py` | Settings editor: draft, locking, validation, actions |
+| `setting_layout.py` | Categories, basic and advanced groups, comparison tables; every editable parameter |
+| `setting_view.py` | Settings screen: search, filters, scrolling, drawing; remembers open sections in `ui_state.json` |
 | `saves.py` | Load browser, save naming, hourly autosave |
 | `inspector.py`, `statistics.py`, `field_report.py` | Creature inspector, charts, PNG report |
 | `batch.py` | Many flat shapes in one draw call |

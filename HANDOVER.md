@@ -1,6 +1,7 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Settings stage 3 (2027-01-02): interface redesign implemented, headless checks only, committed, not pushed.** Next: review and the visual checks for stages 1-3 (below)
 - **Settings stage 2 (2027-01-02): configuration management implemented, headless checks only, committed, not pushed.** Next: the joint visual checks for stages 1 and 2 (listed below)
 - **Settings stage 1 (2027-01-02): provisionally accepted, headless checks only, committed, not pushed.** Awaiting review and graphical testing; section below
 - **Session 5C (corrections, report automation, validation): implemented, tested and committed locally, not pushed or tagged** (2027-01-01). Next: extended manual playtesting by the user; no further changes until they decide on refinements. Outstanding issues: ROADMAP.md
@@ -10,6 +11,22 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Settings stage 3: interface redesign (2027-01-02, committed, not pushed)
+
+- 12 categories in a left list; basic settings plus collapsible advanced sections (closed by default, remembered in Git-ignored `ui_state.json`); wheel / PgUp / PgDn scrolling; comparison tables (foods, jaws/armour, smell/vibration, temperature swings, steering limits, exhaustion penalties)
+- Search (`/`), "Modified only", "Live-editable only", compare with factory / personal / current world, per-field reset and Delete
+- Fractions are shown as % (stored values unchanged). No change to mechanics, defaults, bounds or the live allow-list
+- `graphics/setting_layout.py` (where each parameter appears; edit here to move or add one), `graphics/setting_view.py` (screen), `graphics/settings.py` (state, locking, validation)
+- `docs/SETTINGS.md` regenerated; stale `config.toml` references corrected (AUDIT.md keeps its historical ones)
+- Checks (headless, pass): `settings_stage1_tests.py`, `stage2`, `stage3` (198 parameters: one place each, writes only its own key, reachable at 1280x720 to 2560x1440); 4A `settings_and_presets`
+- **Not run:** anything opening a window (3C, 4A and 5A tests were updated for the new editor), simulation runs, benchmarks
+
+Visual checks for stage 3 (in addition to the list under stage 2; item 6 there now means 1280 x 720):
+13. Every category with all sections open at 1280x720 and maximised: alignment, tables, column captions, no clipped text
+14. Wheel and PgDn scrolling, scrollbar, pinned table captions; F1 guide with its three new lines
+15. Search typing, filters together, category counts, reset buttons, tooltips near the screen edges and over tables
+16. Editor responsiveness while a large world is open behind it
 
 ## Settings stage 2: configuration management (2027-01-02, committed, not pushed)
 

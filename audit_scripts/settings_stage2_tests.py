@@ -89,10 +89,10 @@ def personal():
     check('Overwrite replaces it', configuration.load()['food']['fruit_energy'] == 34)
     ui = editor()
     click(ui, ui.buttons['Restore factory settings'])
-    check('factory defaults stay available', ui.values[at('food', 'fruit_energy')] == '25.0'
+    check('factory defaults stay available', ui.values[at('food', 'fruit_energy')] == '25'
           and 'Equals factory defaults' in ui.describe(), ui.describe())
     click(ui, ui.buttons['Restore defaults'])
-    check('personal defaults load and are labelled', ui.values[at('food', 'fruit_energy')] == '34.0'
+    check('personal defaults load and are labelled', ui.values[at('food', 'fruit_energy')] == '34'
           and 'Loaded: Personal defaults' in ui.describe() and 'Equals personal defaults' in ui.describe(),
           ui.describe())
     select_type(ui, 'food', 'fruit_energy', '35')
@@ -157,7 +157,7 @@ def named_presets():
     check('Cancel keeps the preset after delete', names() == ['SECOND'])
     ui = editor()
     row(ui, 'load', 'SECOND')
-    check('loading a preset fills the draft and names it', ui.values[at('food', 'fruit_energy')] == '43.0'
+    check('loading a preset fills the draft and names it', ui.values[at('food', 'fruit_energy')] == '43'
           and ui.chooser is None and "Preset 'SECOND'" in ui.describe(), ui.describe())
     row(ui, 'delete', 'SECOND')
     yes(ui)

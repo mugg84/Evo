@@ -8,7 +8,7 @@ TEXTS = {
     ('world', 'random_seed'): 'Seed for founders, food and all random events. The same seed and settings repeat the same run. The terrain map has its own seed.',
     ('world', 'ticks_per_second'): 'Fixed simulation steps per simulated second. Higher is finer and costs more computing; results differ between tick rates.',
     ('display', 'simulation_speed'): 'Speed a new run starts at, as a multiple of real time. Shift+↑ and Shift+↓ change it while running. The computer may not reach high values.',
-    ('evolution', 'csv_auto'): '1 starts CSV recording in the reports folder as soon as a world starts.',
+    ('evolution', 'csv_auto'): 'Starts CSV recording in the reports folder as soon as a world starts.',
     ('evolution', 'csv_interval'): 'Simulated seconds between CSV snapshots. Smaller gives finer data and larger files.',
     ('evolution', 'confirmation_generations'): 'Generations of within-group births before a candidate group counts as a species. Higher is stricter.',
     ('organisms', 'initial_population'): 'Creatures at the start of a new world.',
@@ -55,7 +55,7 @@ TEXTS = {
     ('brain', 'remove_neuron_pct'): 'Chance per birth that the child loses a neuron.',
     ('brain', 'neuron_cost'): 'Energy per second for each hidden neuron. Higher favours smaller brains.',
     ('evolution', 'unique_neuron_pct'): 'Chance to inherit each neuron that only one parent has. Higher keeps more of them.',
-    ('evolution', 'mutation_probability_per_weight'): 'Chance that each brain weight mutates at birth (0.05 = 5%). Higher changes behaviour faster.',
+    ('evolution', 'mutation_probability_per_weight'): 'Chance that each brain weight mutates at birth. Higher changes behaviour faster.',
     ('evolution', 'mutation_strength'): 'Typical size of one brain weight change (standard deviation).',
 
     # Mating
@@ -115,7 +115,7 @@ TEXTS = {
     ('genetics', 'armour_strength'): 'How much armour reduces damage: damage is divided by 1 + strength × armour.',
     ('genetics', 'armour_upkeep'): 'Energy per second at 100% armour, growing with armour squared. Higher makes armour costlier.',
     ('food', 'tissue_limit'): 'Most body tissue a size 1 creature stores. Tissue becomes meat at death.',
-    ('food', 'mass_scaling'): '1 scales the tissue limit by size squared (needs body genes).',
+    ('food', 'mass_scaling'): 'Scales the tissue limit by size squared (needs body genes).',
     ('food', 'tissue_growth'): 'Fastest rate at which energy is turned into body tissue.',
     ('food', 'recovery_pct'): 'Share of tissue plus remaining energy that a carcass holds.',
     ('food', 'decay_base'): 'Carcass energy lost each second regardless of size.',
@@ -128,7 +128,7 @@ TEXTS = {
     ('genetics', 'evasion_pct'): 'How much victim agility helps dodge. Higher means more misses.',
     ('genetics', 'strike_delay'): 'Seconds between a creature\'s strikes.',
     ('genetics', 'strike_range'): 'Multiplies strike reach. 0 requires exact overlap; targets must still be seen.',
-    ('genetics', 'heal_rate'): 'Health restored per second, scaled by recovery. Each unit of health costs 20 energy.',
+    ('genetics', 'heal_rate'): 'Share of full health restored per second, scaled by recovery. Full health costs 20 energy.',
 
     # Habitat
     ('world', 'width'): 'World width in units. Edges wrap around. A larger world with the same food is sparser.',
@@ -157,9 +157,9 @@ TEXTS = {
     ('brain', 'shelter_recovery_pct'): 'Faster fatigue recovery when asleep in full cover.',
     ('brain', 'shelter_energy_pct'): 'Lower sleeping cost in full cover.',
     ('brain', 'sleep_concealment_pct'): 'Extra hiding for sleepers in cover, on top of normal concealment.',
-    ('brain', 'wake_damage'): '1 wakes a sleeper that is wounded.',
-    ('brain', 'wake_contact'): '1 wakes a sleeper touched by a new neighbour.',
-    ('brain', 'wake_vibration'): 'Felt vibration that wakes a sleeper. Higher sleeps more soundly; 1 never wakes.',
+    ('brain', 'wake_damage'): 'A sleeper that is wounded wakes.',
+    ('brain', 'wake_contact'): 'A sleeper touched by a new neighbour wakes.',
+    ('brain', 'wake_vibration'): 'Felt vibration that wakes a sleeper. Higher sleeps more soundly; 100% never wakes.',
     ('brain', 'sleep_vibration_pct'): 'How much vibration sleepers still feel.',
     ('brain', 'wake_oxygen_pct'): 'Oxygen level that wakes a sleeper.',
     ('brain', 'resume_oxygen_pct'): 'Oxygen needed before sleeping again after running low. At least the wake level.',

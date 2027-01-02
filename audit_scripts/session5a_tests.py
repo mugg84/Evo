@@ -21,6 +21,7 @@ import presets
 from graphics import experiment, help as guide, screen
 from graphics.saves import SaveName
 from graphics.settings import FIELDS, PAGES, Settings
+from graphics.setting_view import ADVANCED
 from graphics.tooltips import TEXTS
 from main import create_world
 from simulation import checkpoint, species
@@ -138,24 +139,26 @@ def layouts(tag, area):
     try:
         shot(win, f'{tag}-editor-start')
         editor = win.editor
+        editor.open_groups = set(ADVANCED)  # Not saved: the user's layout is left alone.
+        floor = max(y + h for _, y, _, h in editor.buttons.values())
         for page in range(len(PAGES)):
-            editor.page = page
-            win.on_draw()
-            rects = [editor.boxes[i] for i in editor.indices[page]]
-            floor = max(y + h for _, y, _, h in editor.buttons.values())
-            ok = all(x >= 0 and x+w <= win.width and y >= floor and y+h <= win.height for x, y, w, h in rects)
-            ok = ok and not any(overlap(a, b, 0) for i, a in enumerate(rects) for b in rects[i+1:])
-            check(f'{tag}: settings page {PAGES[page][0]} fields fit', ok)
-            bad, narrow = [], []
+            ok, bad, narrow = True, [], []
             for i in editor.indices[page]:
+                editor.reveal(i)
+                win.on_draw()
+                rects = list(editor.boxes.values())
+                ok = ok and all(x >= 0 and x+w <= win.width and y >= floor and y+h <= win.height
+                                for x, y, w, h in rects)
+                ok = ok and not any(overlap(a, b, 0) for n, a in enumerate(rects) for b in rects[n+1:])
                 bx, by, bw, bh = editor.boxes[i]
-                label = editor.cache[('field', i)]
-                if label.x + label.content_width > bx - 2:
+                label = editor.cache.get(('field', i))  # Table cells are labelled by row and column.
+                if label and label.x + label.content_width > bx - 2:
                     narrow.append(FIELDS[i][2])
                 editor.hover(bx + bw/2, by + bh/2)
                 (x, y, w, h), _ = editor.tooltip_layout(i)
                 if x < 0 or y < 0 or x+w > win.width or y+h > win.height or overlap((x, y, w, h), editor.rows[i], 1):
                     bad.append(FIELDS[i][2])
+            check(f'{tag}: settings page {PAGES[page][0]} fields fit', ok)
             check(f'{tag}: settings page {PAGES[page][0]} labels clear of values', not narrow, str(narrow[:3]))
             check(f'{tag}: settings page {PAGES[page][0]} tooltips stay visible', not bad, str(bad[:3]))
         press(win, key.ESCAPE)
@@ -297,12 +300,15 @@ def keyboard(folder):
         press(win, key.ESCAPE)
         click(win, win.settings_button)
         editor = win.editor
-        editor.page = next(i for i, p in enumerate(PAGES) if p[0] == 'Predation')
-        x, y, w, h = editor.boxes[next(i for i, f in enumerate(FIELDS) if f[1] == 'jaw_damage')]
+        jaw = next(i for i, f in enumerate(FIELDS) if f[1] == 'jaw_damage')
+        editor.reveal(jaw)
+        x, y, w, h = editor.boxes[jaw]
         win.on_mouse_motion(x - 60, y + h/2, 0, 0)
         shot(win, 'tooltip')
         win.on_draw()
-        x, y, w, h = editor.boxes[next(i for i, f in enumerate(FIELDS) if f[1] == 'tissue_limit')]
+        tissue = next(i for i, f in enumerate(FIELDS) if f[1] == 'tissue_limit')
+        editor.reveal(tissue)
+        x, y, w, h = editor.boxes[tissue]
         win.on_mouse_motion(x + 20, y + h/2, 0, 0)
         shot(win, 'tooltip-live-locked')
         check('locked fields have tooltips in live mode', editor.live and editor.hover_field is not None

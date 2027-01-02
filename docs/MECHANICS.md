@@ -1,7 +1,7 @@
 # Mechanics: biology, environment, senses and brain
 
 Describes **implemented behaviour** at commit `b6cd7cc`. Intended behaviour and open questions are kept apart in
-section 14. Numbers are the saved defaults in `config.toml`; factory values and every other setting are in
+section 14. Numbers are the factory defaults in `factory.toml`; every other setting is in
 [SETTINGS.md](SETTINGS.md). Tick order is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 1. Units and conventions
