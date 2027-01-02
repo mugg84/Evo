@@ -273,6 +273,7 @@ class World:
         if self.terrain and terrain.get("movement", 0):
             self.enable_movement(settings["random_seed"])
         self.survey = None
+        self.settings_history = []  # Live setting changes (simulation/settings_log.py).
         self.history = History(self)
         self.lineage = Lineage(self)
         if self.terrain and terrain.get("respiration", 0):

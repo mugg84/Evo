@@ -56,13 +56,15 @@ def snapshot(world, config, speed, *, binary=False):
     return {
         "day_start": world.daylight.start if getattr(world,'daylight',None) else None,
         "season_start": world.daylight.season_start if getattr(world,'daylight',None) else None,
+        "season_ramp": getattr(world.daylight,'ramp_start',None) if getattr(world,'daylight',None) else None,
+        "settings_history": world.settings_history,
         "shelter": bool(getattr(world,'shelter',None)),
         "rest": world.rest.snapshot(world.organisms) if getattr(world,'rest',None) else None,
         "memory": world.memory.snapshot() if getattr(world,'memory',None) else None,
         "recurrence": ([(o.uid, o.brain.feedback.tolist(), o.brain.state.tolist())
                         for o in world.organisms] if world.recurrent_rng is not None else None),
         "survey": world.survey.snapshot() if world.survey else getattr(world,'survey_state',None),
-        "version": 40, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
+        "version": 41, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
         "predation": world.web.snapshot() if getattr(world,"web",None) else None, "lineage": world.lineage.snapshot(world.organisms), "config": config, "speed": speed,
         "rng": {name: rng.bit_generator.state for name, rng in generators(world).items()},
         "recognition": world.recognition.snapshot(world),
@@ -183,12 +185,20 @@ def restore_organism(record, world, upgrade_rng=None):
                     oxygen_trend=trend, mate_scent=tuple(mate_scent), hurt=hurt)
 
 
+def restore_history(rows, tick):
+    keys = {'tick','seconds','section','key','name','previous','new'}
+    if (not isinstance(rows,list) or any(not isinstance(r,dict) or set(r) != keys
+            or type(r['tick']) is not int or not 0 <= r['tick'] <= tick for r in rows)):
+        raise ValueError('Invalid settings change history')
+    return rows
+
+
 def load(path, create_world):
     if zipfile.is_zipfile(path):
         try:
             with zipfile.ZipFile(path) as file:
                 data = json.loads(file.read("state.json"))
-                if data["version"] != 40:
+                if data["version"] != 41:
                     raise ValueError("Start a new world. This save is from an earlier version.")
                 return _restore(data, create_world, file)
         except (zipfile.BadZipFile, RuntimeError) as exc:
@@ -258,7 +268,7 @@ def _restore(data, create_world, file):
     world.structure.next_id = next_id
     upgrade_rng = (np.random.default_rng([config['world']['random_seed'],1550])
                    if data["version"] < 21 else None)
-    if data["version"] == 40:
+    if data["version"] == 41:
         world.organisms = []
         outputs = 3 + int(bool(world.web)) + int(bool(world.rest))
         with file.open("brains.f64") as stream:
@@ -291,14 +301,16 @@ def _restore(data, create_world, file):
     saved = data["history"]
     history.tick = saved["tick"]
     if data.get('day_start') is not None:
-        if type(data['day_start']) is not int or not 0 <= data['day_start'] <= history.tick:
+        # Negative after a longer day length: the anchor keeps the current day and hour.
+        if type(data['day_start']) is not int or data['day_start'] > history.tick:
             raise ValueError('Invalid day clock')
         world.daylight.start = data['day_start']
         if data.get('season_start') is not None:
             start = data['season_start']
-            if type(start) is not int or not world.daylight.start<=start<=history.tick:
+            ramp = data.get('season_ramp')
+            if any(type(v) is not int or v > history.tick for v in (start,ramp)):
                 raise ValueError('Invalid season clock')
-            world.daylight.season_start = start
+            world.daylight.season_start, world.daylight.ramp_start = start, ramp
         world.daylight.update(history.tick)
     history.births = saved["births"]
     history.deaths = saved["deaths"]
@@ -351,5 +363,6 @@ def _restore(data, create_world, file):
         if young:
             world.mating.puffs=[p for p in world.mating.puffs if p[1] not in young]
     world.recognition.restore(world,data["recognition"])
+    world.settings_history = restore_history(data["settings_history"], history.tick)
     world.survey_state=data.get("survey")
     return world, config, speed

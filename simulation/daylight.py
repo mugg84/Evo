@@ -31,7 +31,7 @@ class Daylight:
                 or not 0<=cfg['seasonal_food_pct']<=100
                 or not all(0<=cfg[k]<=30 for k in ('annual_land','annual_water'))):
             raise ValueError('Check season length, seasonal light, food and temperature settings.')
-        self.season_start = tick
+        self.season_start = self.ramp_start = tick
         self.days = days
         self.swing = cfg['daylight_swing']
         self.annual_land = cfg['annual_land']
@@ -48,7 +48,7 @@ class Daylight:
         self.season = ('Spring','Summer','Autumn','Winter')[season]
         self.season_day = 1+part//self.period
         # Ramp in from the pre-existing ecosystem on the first day.
-        f = min(1.,elapsed/self.period)
+        f = min(1.,(tick-self.ramp_start)/self.period)
         ramp = f*f*(3.-2.*f)
         angle = math.tau*(within/(4*span)-.125)
         warmth = ramp*math.sin(angle)
@@ -60,6 +60,21 @@ class Daylight:
                              1.-self.food_swing*bloom)
         self.land_delta += warmth*self.annual_land
         self.water_delta += warmth*self.annual_water
+
+    def keep_phase(self, old, tick):
+        """Take over a running clock whose day or season length differs.
+
+        The anchors move so that the day count, time of day, year, place within
+        the season and first-day ramp at this tick stay as they were. Rounding is
+        upwards, by less than one tick, so the clock never steps back.
+        """
+        def moved(anchor, new, before):
+            return tick - -(-(tick-anchor)*new//before)
+        self.start = moved(old.start, self.period, old.period)
+        if old.season_start is not None:
+            self.season_start = moved(old.season_start, self.period*self.days, old.period*old.days)
+            self.ramp_start = moved(old.ramp_start, self.period, old.period)
+        self.update(tick)
 
     def update(self, tick):
         # Start at 09:00, with full visibility and no temperature offset.

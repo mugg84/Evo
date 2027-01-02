@@ -30,7 +30,7 @@ FOUNDERS = (_keys("organisms", "initial_population initial_energy") |
 MAP = (_keys("world", "width height") |
        _keys("terrain", "seed water_pct feature_size algae_bias_pct fruit_bias_pct fungi_bias_pct "
                         "fungi_moisture_range"))
-CLOCK = _keys("world", "random_seed ticks_per_second") | _keys("terrain", "day_seconds season_days")
+CLOCK = _keys("world", "random_seed ticks_per_second")
 FEATURES = (_keys("genetics", "enabled shape_enabled metabolism_enabled appendages") |
             _keys("diet", "enabled") | _keys("terrain", "enabled movement respiration temperature day_night seasons") |
             _keys("brain", "interactions sensory_memory recurrence predation sleep shelter wake_damage "
@@ -51,6 +51,13 @@ HOTKEYS = {("brain", "interactions"): "I", ("brain", "predation"): "P", ("brain"
 def lock_reason(key):
     return next((reason for keys, reason in REASONS if key in keys),
                 "changing it during a run is not supported yet")
+
+
+# Live settings that act only through later births. Creatures already alive keep their genes.
+FUTURE = (_keys("brain", "add_neuron_pct remove_neuron_pct") |
+          _keys("evolution", "unique_neuron_pct mutation_probability_per_weight mutation_strength "
+                             "offspring_energy_fraction") |
+          _keys("genetics", "mutation_pct strength_pct") | _keys("diet", "mutation_pct strength_pct"))
 
 
 def _needs():

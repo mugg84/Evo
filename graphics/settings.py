@@ -23,7 +23,7 @@ from simulation.rest import sleep_rules
 from simulation.mating import Mating
 
 from graphics.setting_layout import CATEGORIES, SCALED
-from graphics.setting_rules import LOWS, POSITIVE, NEEDS, HOTKEYS, BELOW_FATIGUE_LIMIT, lock_reason
+from graphics.setting_rules import LOWS, POSITIVE, NEEDS, HOTKEYS, BELOW_FATIGUE_LIMIT, FUTURE, lock_reason
 from graphics.setting_view import (SettingsView, FIELDS, INDEX, SWITCHES, INDICES, PAGE_OF, hit)
 
 PAGES = CATEGORIES
@@ -50,7 +50,10 @@ def every_live_key():
     from types import SimpleNamespace
     from simulation.interventions import fields
     return fields(SimpleNamespace(rest=True, daylight=SimpleNamespace(season_start=0), climate=True,
-                                  respiration=True, genetics=True, diet=True, web=True))
+                                  respiration=True, diet=True, web=True, mobility=True, shelter=True,
+                                  memory=True, interactions=True, night_enabled=True,
+                                  genetics=SimpleNamespace(shape_enabled=True, metabolic=True, appendages=True),
+                                  perception=SimpleNamespace(vibration=True, smell=True, vision=True)))
 
 
 class Settings(SettingsView):
@@ -258,7 +261,7 @@ class Settings(SettingsView):
             return 'Locked: applies when a world starts. Use Record CSV in Statistics.'
         if key in every_live_key():
             return 'Locked: its feature is not active in this world.'
-        note = f'Locked: {lock_reason(key)}.'
+        note = f'Locked, new world required: {lock_reason(key)}.'
         if (key in HOTKEYS and self.values[i]=='0'
                 and all(self.is_on(k) for k in NEEDS.get(key,()))):
             note += f' Pause and press {HOTKEYS[key]} to switch it on.'
@@ -665,10 +668,12 @@ class Settings(SettingsView):
         if key=='simulation_speed':
             return 'Applies to new runs. Use Shift+↑ / Shift+↓ during a run.'
         if i in self.live_capable:
-            return 'Can change during a run.'
+            if (section,key) in FUTURE:
+                return 'Future offspring: can change during a run. Applies to later births only.'
+            return 'Live: can change during a run. Affects existing creatures or conditions.'
         if (section,key) in every_live_key():
             return 'Live only when its feature is on. In this world it needs a new run.'
-        return 'Takes effect in a new world (Start simulation).'
+        return 'New world required (Start simulation).'
 
     def file_action(self,action):
         self.select(None)

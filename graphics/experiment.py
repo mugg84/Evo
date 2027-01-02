@@ -8,7 +8,7 @@ from graphics.renderer import EvolutionWindow, MODIFIERS, ARROWS, phenotype_colo
 from graphics.field_report import duration, sheet
 from graphics.report_analysis import ReportAnalysis
 from graphics.visuals import THEME
-from simulation import species
+from simulation import settings_log, species
 
 PREFERENCE=Path(__file__).resolve().parents[1]/'extinction-muted.flag'
 SOUND=Path(__file__).with_name('extinction.wav')
@@ -205,6 +205,14 @@ class ExperimentWindow(EvolutionWindow):
             self._end()
 
     def on_key_press(self,symbol,modifiers):
+        # Feature hotkeys edit the running world's settings: record what they change.
+        watch=not (self.editor or self.browser or self.help_open)
+        world,before=self.world,settings_log.flatten(self.run_config) if watch else None
+        self._handle_key(symbol,modifiers)
+        if watch and self.world is world:
+            settings_log.record(world,before,settings_log.flatten(self.run_config))
+
+    def _handle_key(self,symbol,modifiers):
         held=modifiers & MODIFIERS
         # Music, help and the open guide behave the same in every state.
         passthrough=symbol in (arcade.key.F1,arcade.key.F10,arcade.key.F11,arcade.key.F12) or self.help_open
