@@ -51,6 +51,11 @@ def clock(seconds):
     return f'{s//3600}:{s//60%60:02}:{s%60:02}'
 
 
+def share(fraction):
+    """A fraction as a whole per cent; something that is not nothing never reads as 0%."""
+    return '<1%' if 0 < fraction < .005 else f'{fraction:.0%}'
+
+
 def smooth(series, reach):
     """[(t, value)] with each value replaced by the median within `reach` seconds."""
     result, low, high = [], 0, 0
@@ -64,7 +69,11 @@ def smooth(series, reach):
 
 
 def population(series, cfg=THRESHOLDS):
-    """Events from [(t, alive)]."""
+    """Events from [(t, alive)].
+
+    Smoothed values decide what counts as an event. Every number and time in the
+    description is one that was recorded.
+    """
     if len(series) < 2:
         return []
     events = []
@@ -74,15 +83,25 @@ def population(series, cfg=THRESHOLDS):
     line = smooth(living, cfg['smooth_s']) if living else []
     top = max(line, key=lambda p: p[1], default=None)
     if top and top[1] >= max(initial*cfg['peak_growth'], initial+cfg['min_drop']):
-        events.append(Event(top[0], 'peak', f'Population peaked at about {top[1]:.0f}', 2))
+        when, high = max(series, key=lambda p: p[1])
+        events.append(Event(when, 'peak', f'Population peaked at {high}', 2))
 
     peak, trough, crossed = line[0] if line else (0, 0), None, 0
+    since = series[0][0]  # Start of the stretch in which the next fall is described.
 
-    def fall():
-        """Dated when the threshold was crossed, not at the eventual low point."""
-        return Event(crossed, 'collapse',
-                     f'Population collapse: fell from about {peak[1]:.0f} (at {clock(peak[0])}) to about '
-                     f'{trough[1]:.0f} (at {clock(trough[0])}, {trough[1]/peak[1]-1:+.0%})', 3)
+    def nearby(t, reached):
+        """The first recorded sample around a smoothed time that satisfies the condition."""
+        return next((p for p in series if p[0] >= t-cfg['smooth_s'] and p[1] > 0 and reached(p[1])), (t, None))
+
+    def fall(until):
+        """The event and its recorded low. Dated when the threshold was passed, not at the low."""
+        high = max((p for p in series if since <= p[0] <= crossed), key=lambda p: p[1])
+        low = min((p for p in series if high[0] < p[0] <= until), key=lambda p: p[1])
+        limit = high[1]-max(cfg['min_drop'], cfg['collapse']*high[1])
+        when = next((p[0] for p in series if p[0] >= max(high[0], crossed-cfg['smooth_s']) and p[1] <= limit), crossed)
+        return Event(when, 'collapse',
+                     f'Population collapse: fell from {high[1]} (at {clock(high[0])}) to '
+                     f'{low[1]} (at {clock(low[0])}, {low[1]/high[1]-1:+.0%})', 3), low[1]
     for t, value in line:
         if trough is None:
             if value > peak[1]:
@@ -93,14 +112,18 @@ def population(series, cfg=THRESHOLDS):
             trough = t, value
         elif (value >= max(trough[1]*cfg['recovery_factor'], trough[1]+cfg['min_drop'])
               and value >= cfg['recovery_share']*peak[1]):
-            events.append(fall())
+            needed = max(trough[1]*cfg['recovery_factor'], trough[1]+cfg['min_drop'], cfg['recovery_share']*peak[1])
+            when, reached = nearby(t, lambda v: v >= needed)
+            collapse, low = fall(when)
+            events.append(collapse)
             narrow = trough[1] <= cfg['bottleneck']*peak[1]
-            events.append(Event(t, 'bottleneck' if narrow else 'recovery',
-                                f'Recovered to about {value:.0f} from a low of about {trough[1]:.0f}'
-                                + (' (population bottleneck)' if narrow else ''), 3 if narrow else 2))
-            peak, trough = (t, value), None
+            events.append(Event(when, 'bottleneck' if narrow else 'recovery',
+                                (f'Recovered to {reached}' if reached is not None else 'Recovered')
+                                + f' from a low of {low}' + (' (population bottleneck)' if narrow else ''),
+                                3 if narrow else 2))
+            peak, trough, since = (t, value), None, when
     if trough:
-        events.append(fall())
+        events.append(fall(series[-1][0])[0])
 
     limit = max(cfg['near'], cfg['near_share']*initial)
     armed = initial > limit
@@ -152,7 +175,7 @@ def habitat(samples, cfg=THRESHOLDS):
     for index, where in ((2, 'in water'), (0, 'on land')):
         series = [(s['t'], s['time_wet'][index]/sum(s['time_wet'])) for s in samples
                   if s.get('time_wet') and sum(s['time_wet']) >= cfg['min_living']]
-        events += [Event(t, 'habitat', f'Share of creatures living mainly {where} {_moved(a, b)} from {a:.0%} to {b:.0%}', 2)
+        events += [Event(t, 'habitat', f'Share of creatures living mainly {where} {_moved(a, b)} from {share(a)} to {share(b)} (medians of samples)', 2)
                    for t, a, b in shifts(series, cfg['share_shift'], cfg)]
     return events
 
@@ -194,10 +217,10 @@ def diet(samples, cfg=THRESHOLDS):
             own, other = b['own_energy']-a['own_energy'], b['scavenged_energy']-a['scavenged_energy']
             if own >= 0 and other >= 0 and own+other >= cfg['min_meat']:
                 hunted_share.append((b['t'], own/(own+other)))
-    events += [Event(t, 'meat', f'Meat share of energy eaten {_moved(a, b)} from {a:.0%} to {b:.0%}', 2)
+    events += [Event(t, 'meat', f'Meat share of energy eaten {_moved(a, b)} from {share(a)} to {share(b)} (medians of intervals)', 2)
                for t, a, b in shifts(meat_share, cfg['meat_shift'], cfg)]
     events += [Event(t, 'predation', f'Share of meat from own kills (the rest scavenged) {_moved(a, b)} '
-                     f'from {a:.0%} to {b:.0%}', 2)
+                     f'from {share(a)} to {share(b)} (medians of intervals)', 2)
                for t, a, b in shifts(hunted_share, cfg['hunted_shift'], cfg)]
     return events
 
@@ -224,7 +247,7 @@ def traits(samples, labels, cfg=THRESHOLDS):
         label, unit, scale = labels.get(name, (name, '', 1))
         threshold = max(trait_floor(name, cfg), rows[0][2]*scale)
         series = [(t, mean*scale) for t, mean, _ in rows]
-        events += [Event(t, 'trait', f'Mean {label.lower()} (inherited) {_moved(a, b)} from {a:.3g}{unit} to {b:.3g}{unit}', 1)
+        events += [Event(t, 'trait', f'Mean {label.lower()} (inherited) {_moved(a, b)} from {a:.3g}{unit} to {b:.3g}{unit} (medians of samples)', 1)
                    for t, a, b in shifts(series, threshold, cfg)]
     return events
 
@@ -243,8 +266,8 @@ def resources(samples, cfg=THRESHOLDS):
             if run and len(run) >= cfg['hold_samples'] and t-run[0][0] >= cfg['hold_s']:
                 low, found = not low, found+1
                 text = (f'{kind.title()} on the ground stayed below {cfg["depleted"]:.0%} of its early level '
-                        f'({run[-1][1]:.0f} against {base:.0f})' if low else
-                        f'{kind.title()} on the ground returned to {run[-1][1]:.0f} (early level {base:.0f})')
+                        f'({run[-1][1]:.0f} against an early median of {base:.0f})' if low else
+                        f'{kind.title()} on the ground returned to {run[-1][1]:.0f} (early median {base:.0f})')
                 events.append(Event(run[0][0], 'resource', text, 2))
                 run = []
                 if found >= cfg['per_series']:

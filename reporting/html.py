@@ -5,6 +5,7 @@ It tells the history of the run. It does not repeat every statistics screen.
 from reporting import charts
 from reporting.charts import esc, short, figure, empty
 from reporting.data import TRAIT_LABELS, CAUSE_LABELS, clock, total
+from reporting.events import share
 from simulation.habitat_report import BANDS
 from simulation.predation import STRATEGIES
 
@@ -70,7 +71,7 @@ def table(heads, rows, text_columns=()):
 
 
 def pct(n, whole):
-    return f'{n/whole:.0%}' if whole else '–'
+    return share(n/whole) if whole else '–'
 
 
 def section(title, *parts):
@@ -324,5 +325,6 @@ def report(f):
             f'simulated · {esc(f.state)} · written {esc(f.generated)} · seed {esc(f.seed)} · version {esc(f.version)}'
             f'</p></div></header><main>{body}'
             f'<p class=note>Population every 5 s; other measurements every {f.interval} s, and per-minute figures '
-            'are averages over stretches of the run. Observations only: nothing here shows cause.</p>'
+            'are averages over stretches of the run. Peaks and lows are recorded values; '
+            'changes marked "medians" compare several samples. Observations only: nothing here shows cause.</p>'
             '</main></body></html>\n')

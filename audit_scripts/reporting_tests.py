@@ -86,6 +86,16 @@ def event_checks():
     found = p(alive(series))
     check('a lasting fall is one collapse, dated when it happened',
           kinds(found) == ['collapse'] and found[0].t == 100 and '-80%' in found[0].text, found)
+    series = [200]*10+[300]*5+[340]+[300]*5+[200, 150, 100, 60, 40]+[40]*10+[33]
+    found = p(alive(series))
+    peak, fell = found[0], next(e for e in found if e.kind == 'collapse')
+    check('events quote recorded values and times, not smoothed ones',
+          peak.text == 'Population peaked at 340' and peak.t == 75 and 'from 340 (at 0:01:15) to 33 (at 0:03:00' in fell.text
+          and fell.t == 110, found)
+    found = p(alive([300]*10+[5]*10+[0]))
+    check('a collapse ending in extinction falls to the recorded zero', 'to 0 (at' in found[0].text, found)
+    check('small shares are not shown as nothing', [events.share(v) for v in (0, .0004, .004, .006, .5)]
+          == ['0%', '<1%', '<1%', '1%', '50%'])
     found = p(alive([300]*20+[60]*30+[320]*30))
     check('collapse then recovery from a narrow low is a bottleneck', kinds(found) == ['collapse', 'bottleneck'], found)
     found = p(alive([300]*20+[120]*30+[300]*30))
@@ -229,6 +239,9 @@ def value_checks(folder):
     thinned = charts.thin(long)
     check('long series are thinned without losing extremes', len(thinned) <= 400 and max(v for _, v in thinned) == 96
           and thinned[0] == long[0] and thinned[-1] == long[-1])
+    from reporting import markdown
+    check('differences between per cents are in percentage points', markdown.difference(-1.38, '%') == '-1.38 pp'
+          and markdown.difference(.05, '') == '+0.05' and ' pp|' in quick)
     block = detailed.split('```toml\n')[1].split('```')[0]
     check('the configuration listed is complete',
           all(f'{k}=' in block for values in cfg.values() for k in values))

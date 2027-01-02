@@ -24,6 +24,7 @@
 - **Checks:** `audit_scripts/reporting_tests.py [SHOTS]` (synthetic events, known values, experiments, panel at 1200x720 / 1280x720 / 1630x990, save/load, reported and unreported worlds identical). Settings 1-4, statistics 1-3, sessions 1, 2, 3B, 4B, 5A, 5C, window and respiration tests pass. `perf_regress.py` and statistics 1/3 against `c063b64`: simulation bit-identical. A history sample costs about 5 ms per 30 simulated s at 1150+ creatures. 3C / 4A edited but not run (known mismatches). No sustained benchmark
 - **Examples:** `reports/examples/experiments/Food pulse/` (ignored by Git; 15 simulated min)
 - **Not verified:** Linux folder opening; paper printing (headless Edge PDF: 10 pages, page breaks not viewed)
+- **User review (2027-01-02):** redesign accepted; corrections made: population events quote recorded values and times, level changes are marked as medians, "<1%" for small non-zero shares, percentage points for differences
 - **For discussion:** ending an experiment writes the chosen reports; loading a save made before the end does not reopen it; experiment saves go to its own folder
 
 ## Oxygen and navigation investigation (2027-01-02, complete)

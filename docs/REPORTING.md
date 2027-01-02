@@ -66,7 +66,9 @@ large and lasting (by default 3 samples over 120 s), with minimum numbers of cre
 | Food depletion | Below 20% of its early level |
 | Species, settings changes | Recorded events |
 
-Events are observations. Order in time is never presented as cause.
+Smoothing and medians only decide what counts. Population peaks, lows and their times are recorded values; share
+and trait changes are marked as medians of several samples. Events are observations. Order in time is never
+presented as cause.
 
 ## Code
 

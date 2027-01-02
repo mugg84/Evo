@@ -5,6 +5,7 @@ without padding, no raw series. The detailed report adds configuration, history,
 distributions and diagnostics.
 """
 from reporting.data import SOURCES, TRAIT_LABELS, clock
+from reporting.events import share
 from simulation import recent, report_metrics, selection
 from simulation.diet import KINDS
 from simulation.habitat_report import BANDS, MIN_SECONDS
@@ -33,11 +34,21 @@ def num(value, digits=0):
 
 
 def pct(n, total):
-    return f'{n/total:.0%}' if total else '–'
+    return share(n/total) if total else '–'
 
 
 def trait_value(value, unit):
     return f'{value:.3g}{unit}'
+
+
+def difference(value, unit):
+    """A change between two values. Between per cents it is in percentage points."""
+    return f'{value:+.3g}'+(' pp' if unit == '%' else unit)
+
+
+def percent(value):
+    """A value already in per cent, in a column of whole numbers."""
+    return '<1' if value is not None and 0 < value < .5 else num(value)
 
 
 def one_line(text):
@@ -178,7 +189,7 @@ def traits_section(f, limit=None):
         rows = rows[:limit]
     return [title, note, *table(('Trait', 'Start', 'Latest', 'Change'),
                                 [(label, f'{trait_value(a[0], unit)} ± {a[1]:.2g}', f'{trait_value(b[0], unit)} ± {b[1]:.2g}',
-                                  f'{change:+.3g}{unit}') for _, label, unit, a, b, change in rows]), '']
+                                  difference(change, unit)) for _, label, unit, a, b, change in rows]), '']
 
 
 def reproduction_section(f):
@@ -228,6 +239,8 @@ def timeline_section(f, limit=None):
 
 def notes_section(f):
     return ['## Reading notes',
+            '- Population peaks, lows and their times are recorded values. Level changes marked "medians" compare '
+            'medians of several samples, so they can differ from any single one.',
             '- Events are observations. Order in time does not show that one change caused another, '
             'including after a settings change.',
             f'- Population is recorded every 5 s; food types, diets, habitat and traits every {f.interval} s.',
@@ -333,7 +346,7 @@ def selection_section(f):
              f'with everyone alive then. Under {selection.MIN_EVENTS} events: too few.']
     if rows:
         lines += table(('Trait', 'Parents − adults', 'Result', 'Killed − living', 'Result'),
-                       [(label, '–' if a is None else f'{a:+.3g}{unit}', va, '–' if b is None else f'{b:+.3g}{unit}', vb)
+                       [(label, '–' if a is None else difference(a, unit), va, '–' if b is None else difference(b, unit), vb)
                         for label, unit, a, va, b, vb in rows])
     return [*lines, '']
 
@@ -349,8 +362,8 @@ def cohort_section(f):
         if not c.get('alive'):
             continue
         rows.append((c['group'], c['alive'], num(c.get('mean_age_s')), num(c.get('mean_generation'), 1),
-                     num(c.get('mean_reserve_pct')), num(c.get('life_offspring', 0)/c['alive'], 2),
-                     num(c.get('swim_mean_pct')), num(c.get('meat_digestion_mean_pct')), num(c.get('attack_mean_pct'))))
+                     percent(c.get('mean_reserve_pct')), num(c.get('life_offspring', 0)/c['alive'], 2),
+                     percent(c.get('swim_mean_pct')), percent(c.get('meat_digestion_mean_pct')), percent(c.get('attack_mean_pct'))))
     if rows:
         lines += table(('Cohort', 'n', 'Age s', 'Generation', 'Energy %', 'Offspring', 'Swim %', 'Meat digestion %',
                         'Attack %'), rows)
@@ -400,7 +413,7 @@ def behaviour_section(f):
             if not base:
                 cells.append('–')
             elif key in ('sleep_ticks', 'food_seen_awake_ticks'):
-                cells.append(f'{total[phase+"_"+key]/base:.0%}')
+                cells.append(share(total[phase+"_"+key]/base))
             else:
                 cells.append(f'{total[phase+"_"+key]*minute/base:.2f}')
         rows.append(cells)
@@ -410,7 +423,7 @@ def behaviour_section(f):
         ended = sum(world.rest.reasons)
         from simulation.rest import REASONS
         lines += ['', f'Sleep: {ended:,} bouts, mean {world.rest.bout_seconds/ended:.1f} s; ended by '
-                      + ', '.join(f'{name} {n/ended:.0%}' for name, n in zip(REASONS, world.rest.reasons) if n) + '.']
+                      + ', '.join(f'{name} {share(n/ended)}' for name, n in zip(REASONS, world.rest.reasons) if n) + '.']
     hits, strikes = f.total('strike_hits'), f.total('strikes')
     if strikes:
         lines += ['', f'Strikes that landed: {pct(hits, strikes)}; strikes on sleepers: '
