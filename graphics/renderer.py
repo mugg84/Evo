@@ -73,6 +73,8 @@ class EvolutionWindow(arcade.Window):
     PAN_SPEED = 600  # Screen pixels per second with the arrow keys.
     CULL_MARGIN = 64  # World units; wider than any creature or food sprite.
     FOOTER_TOP = 74  # Sidebar buttons occupy the space below this height.
+    restart_armed = 0  # R replaces a living world only when pressed again before this time.
+    restart_released = False  # A held key, repeating or not, never counts as a second press.
 
     def __init__(self, create_world: Callable[[dict], World], config: dict):
         self.run_config = config
@@ -212,6 +214,7 @@ class EvolutionWindow(arcade.Window):
 
     def _reset_world_state(self, world: World) -> None:
         self.stats.charts.clear()
+        self.restart_armed = 0
         self.fast_view = False
         self.heatmap = False
         self.inspector = Inspector()
@@ -375,6 +378,8 @@ class EvolutionWindow(arcade.Window):
 
     def on_key_release(self, symbol, modifiers):
         self._arrows.discard(symbol)
+        if symbol == arcade.key.R:
+            self.restart_released = True
 
     def on_deactivate(self):
         self._arrows.clear()
@@ -613,6 +618,11 @@ class EvolutionWindow(arcade.Window):
         if symbol == arcade.key.SPACE:
             self.paused = not self.paused
         elif symbol == arcade.key.R:
+            if self.world.organisms and not (self.restart_released and perf_counter() <= self.restart_armed):
+                self.restart_released = False
+                self.restart_armed = perf_counter() + 4
+                self.notify("Press R again to replace this world with a new one.")
+                return
             self._reset_world_state(self.create_world(self.run_config))
         elif symbol == arcade.key.C:
             self.inspector.follow = False

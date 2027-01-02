@@ -1,6 +1,12 @@
-"""In-window editor. A draft can never change a running world."""
+"""In-window editor. A draft can never change a running world.
+
+Two modes. Live: an existing world; only fields in live_fields can be edited.
+Setup: a new world; every field can be edited except switches forced by another
+switch. Every edit goes through locked()/set_value().
+"""
 from copy import deepcopy
 import math
+import re
 import arcade
 import configuration
 import presets
@@ -13,6 +19,7 @@ from simulation.mating import Mating
 
 from graphics.visuals import THEME
 from graphics.tooltips import TEXTS
+from graphics.setting_rules import LOWS, POSITIVE, NEEDS, HOTKEYS, BELOW_FATIGUE_LIMIT, lock_reason
 
 # Section, key, label, numeric type, upper bound.
 PAGES = [
@@ -372,6 +379,8 @@ PAGES = [
 ]
 FIELDS = [item for _,cols in PAGES for col in cols for _,group in col for item in group]
 SWITCHES = {i for i,(_,_,_,kind,limit) in enumerate(FIELDS) if kind is int and limit == 1}
+INDEX = {(s,k):i for i,(s,k,*_) in enumerate(FIELDS)}
+NAMES = {(s,k):label for s,k,label,*_ in FIELDS}
 
 
 TOOLTIP_WIDTH = 340
@@ -399,6 +408,10 @@ class Settings:
         self.hover_field = None
         self.rows = {}
         self.base = config
+        self.has_world = False  # An existing world would be replaced by a new one.
+        self.confirm = None     # Replacement action waiting for a click.
+        self.skipped = {}       # Locked fields a load left alone: index -> offered value.
+        self.stash = None       # Live draft kept while in new world setup.
         self.width, self.height = width, height
         self.cache = {}
         self.focus = None
@@ -454,9 +467,24 @@ class Settings:
                         top -= row
                     top -= 6+self.gap
         step=(content+8)/6
-        self.buttons = {name:(self.left+i*step,14 if height>=720 else 6,step-8,46 if height>=720 else 34)
-                        for i,name in enumerate(("Start simulation","Restart","Save as default",
-                                                "Restore defaults","Restore factory settings","Cancel"))}
+        self.slots = [(self.left+i*step,14 if height>=720 else 6,step-8,46 if height>=720 else 34)
+                      for i in range(6)]
+        w,h = min(560,width-40),190
+        x,y = (width-w)/2,(height-h)/2
+        self.dialog = (x,y,w,h)
+        self.dialog_buttons = {'Replace world':(x+24,y+24,(w-64)/2,44),
+                               'Keep current world':(x+40+(w-64)/2,y+24,(w-64)/2,44)}
+        self.arrange()
+
+    def arrange(self):
+        """Buttons for the current mode."""
+        first = ("Apply live","New world setup") if self.live else ("Start simulation","Restart")
+        names = (*first,"Save as default","Restore defaults","Restore factory settings","Cancel")
+        self.buttons = dict(zip(names,self.slots))
+        x,y,w,h = self.tools['Import']
+        self.tools.pop('Back to live',None)
+        if self.has_world and not self.live:
+            self.tools['Back to live'] = (x-134,y,w,h)
 
     def mark_live(self,world):
         from simulation.interventions import fields
@@ -464,43 +492,134 @@ class Settings:
         self.live_capable={i for i,(section,key,*_) in enumerate(FIELDS) if (section,key) in allowed}
 
     def allow_live(self,world):
+        """Edit an existing world: locked fields are disabled from the start."""
         self.mark_live(world)
         self.live_fields=set(self.live_capable)
-        x,y,w,h=self.tools['Import']
-        self.tools['Edit live']=(x-134,y,w,h)
+        self.has_world=True
+        self.set_mode(True)
 
-    def start_live(self):
-        if any(self.values[i]!=str(self.base[s][k]) for i,(s,k,*_) in enumerate(FIELDS)
-               if i not in self.live_fields):
-            self.error='Restart-only edits pending. Cancel and reopen Settings to edit this run.'
-            return
-        self.live=True
+    def set_mode(self,live):
+        self.live=live
+        self.arrange()
         self.select(None)
+        self.confirm=self.hover_box=self.hover_button=None
+        self.skipped={}
         self.cache.clear()
-        self.tools={}
-        self.buttons={'Apply live':self.buttons['Start simulation'],'Cancel':self.buttons['Cancel']}
-        if not any(i in self.live_fields for i in self.indices[self.page]):
-            self.page=self.pages[min(self.live_fields)]
+
+    def open_setup(self):
+        self.stash=list(self.values)
+        self.set_mode(False)
+
+    def back_to_live(self):
+        self.values=self.stash
+        self.set_mode(True)
+        self.notice='Back to the current world. New world setup edits were discarded.'
+
+    # Field state.
+    def effective(self,i):
+        """Value that applies: some switches are decided by other switches."""
+        cause = self.forced(i)
+        return cause[0] if cause else self.values[i]
+
+    def is_on(self,key):
+        return self.effective(INDEX[key])=='1'
+
+    def forced(self,i):
+        """(value, reason) when another switch decides this one, otherwise None."""
+        key = FIELDS[i][:2]
+        if key==('brain','shelter') and not self.is_on(('terrain','enabled')):
+            return '0','Terrain is off'
+        causes = {('brain','interactions'):(('brain','predation'),('brain','shelter')),
+                  ('terrain','day_night'):(('terrain','seasons'),('brain','sleep'))}.get(key,())
+        on = [NAMES[c] for c in causes if self.is_on(c)]
+        return ('1',' and '.join(on)+(' are on' if len(on)>1 else ' is on')) if on else None
+
+    def locked(self,i):
+        return self.forced(i) is not None or (self.live and i not in self.live_fields)
+
+    def set_value(self,i,value):
+        if self.locked(i) or self.confirm:
+            return False
+        self.values[i]=value
+        self.skipped.pop(i,None)
+        return True
+
+    def lock_note(self,i):
+        cause = self.forced(i)
+        if cause:
+            return f"Locked {'On' if cause[0]=='1' else 'Off'} because {cause[1]}."
+        key = FIELDS[i][:2]
+        if key==('display','simulation_speed'):
+            return 'Locked: starting speed of a new world. Use Shift+↑ / Shift+↓ during a run.'
+        if key==('evolution','csv_auto'):
+            return 'Locked: applies when a world starts. Use Record CSV in Statistics.'
+        if key in every_live_key():
+            return 'Locked: its feature is not active in this world.'
+        note = f'Locked: {lock_reason(key)}.'
+        if (key in HOTKEYS and self.values[i]=='0'
+                and all(self.is_on(k) for k in NEEDS.get(key,()))):
+            note += f' Pause and press {HOTKEYS[key]} to switch it on.'
+        return note
+
+    def inactive_note(self,i):
+        """Why an edit here would have no effect, or None."""
+        key = FIELDS[i][:2]
+        off = [NAMES[k] for k in NEEDS.get(key,()) if not self.is_on(k)]
+        if off:
+            return 'No effect while off: '+', '.join(dict.fromkeys(off))+'.'
+        if key in BELOW_FATIGUE_LIMIT:
+            limit = self.values[INDEX['brain','fatigue_limit']]
+            try:
+                if float(self.values[i])>float(limit):
+                    return f'Never reached: above the fatigue limit ({limit}).'
+            except ValueError:
+                pass
+        return None
 
     def select(self,index):
         if index is not None:
             self.page = self.pages[index]
-        self.focus = index
+        self.focus = None if index is None or self.locked(index) else index
         self.replace = True
         self.hover_field = None
         self.notice = self.error = ""
 
     def hover(self,x,y):
         self.mouse = (x,y)
+        if self.confirm:
+            self.hover_field = self.hover_box = None
+            self.hover_button = next((k for k,r in self.dialog_buttons.items() if hit(r,x,y)),None)
+            return
         self.hover_field = next((i for i in self.indices[self.page] if hit(self.rows[i],x,y)),None)
-        self.hover_box = next((i for i in self.indices[self.page] if (not self.live or i in self.live_fields) and hit(self.boxes[i],x,y)),None)
+        self.hover_box = next((i for i in self.indices[self.page] if not self.locked(i) and hit(self.boxes[i],x,y)),None)
         self.hover_button = next((k for k,r in self.buttons.items() if hit(r,x,y)),None)
 
     def toggle(self,i):
-        self.values[i] = '0' if self.values[i]=='1' else '1'
-        self.replace = True
+        if self.set_value(i,'0' if self.values[i]=='1' else '1'):
+            self.replace = True
+
+    def request(self,action):
+        """Replacing an existing world needs a separate click to confirm."""
+        if not self.has_world:
+            return action
+        if action=='Start simulation':
+            try:
+                self.read()
+            except ValueError as exc:
+                self.error=str(exc)
+                return None
+        self.select(None)
+        self.confirm=action
+        self.hover_button=None
 
     def click(self,x,y):
+        if self.confirm:
+            if hit(self.dialog_buttons['Replace world'],x,y):
+                action,self.confirm=self.confirm,None
+                return action
+            if hit(self.dialog_buttons['Keep current world'],x,y):
+                self.confirm=None
+            return
         if self.chooser is not None:
             for action,rect in self.file_actions.items():
                 if hit(rect,x,y):
@@ -509,8 +628,8 @@ class Settings:
             return
         for action,rect in self.tools.items():
             if hit(rect,x,y):
-                if action=='Edit live':
-                    self.start_live()
+                if action=='Back to live':
+                    self.back_to_live()
                 else:
                     self.file_action(action)
                 return
@@ -522,9 +641,9 @@ class Settings:
                 return
         for i in self.indices[self.page]:
             if hit(self.boxes[i],x,y):
-                if self.live and i not in self.live_fields:
+                if self.locked(i):
                     self.select(None)
-                    self.notice='This field requires a new run or an inactive feature.'
+                    self.notice=f'{FIELDS[i][2]}. {self.lock_note(i)}'
                     return
                 self.select(i)
                 if i in SWITCHES:
@@ -535,6 +654,11 @@ class Settings:
                 if action in ("Save as default","Restore defaults","Restore factory settings"):
                     self.defaults_action(action)
                     return
+                if action=="New world setup":
+                    self.open_setup()
+                    return
+                if action in ("Start simulation","Restart"):
+                    return self.request(action)
                 return action
 
     def defaults_action(self, action):
@@ -547,26 +671,61 @@ class Settings:
             else:
                 factory = action == "Restore factory settings"
                 data = configuration.load(configuration.FACTORY if factory else configuration.CONFIG)
-                self.values = [str(data[s][k]) for s, k, *_ in FIELDS]
-                self.notice = ("Factory settings loaded. Your saved defaults are unchanged."
-                               if factory else "Saved defaults loaded. Start simulation to apply them.")
+                self.take([str(data[s][k]) for s, k, *_ in FIELDS],
+                          "Factory settings" if factory else "Saved defaults")
         except (ValueError, KeyError, TypeError, OSError) as exc:
             self.error = str(exc) if isinstance(exc, ValueError) else "Cannot read or write settings. Check the TOML files and folder permissions."
 
+    def take(self,values,source):
+        """Load a whole set of values. Locked fields are skipped in live mode.
+        The draft is unchanged if the merged result is invalid."""
+        before,skipped = self.values,{}
+        if self.live:
+            merged = list(before)
+            for i,value in enumerate(values):
+                if i in self.live_fields:
+                    merged[i] = value
+                elif float(value)!=float(before[i]):
+                    skipped[i] = value
+        else:
+            merged = list(values)
+        self.values = merged
+        try:
+            self.read()
+        except ValueError:
+            self.values = before
+            self.select(None)
+            raise
+        self.skipped = skipped
+        if not self.live:
+            self.notice = source+' loaded. Nothing changes until you start the new world.'
+            return
+        changed = sum(float(a)!=float(b) for a,b in zip(before,merged))
+        self.notice = f'{source}: {changed} live value(s) changed in the draft, {len(skipped)} locked skipped'
+        if skipped:
+            names = [FIELDS[i][2] for i in skipped]
+            more = f' +{len(names)-3} more' if len(names)>3 else ''
+            self.notice += f" ({', '.join(names[:3])}{more}; hover to see)"
+        self.notice += '.'
+
     def text(self, char):
-        if self.focus is None or char not in "0123456789.,":
+        if self.focus is None or self.locked(self.focus) or char not in "0123456789.,":
             return
         if self.focus in SWITCHES:
             if char in ('0','1'):
-                self.values[self.focus]=char
+                self.set_value(self.focus,char)
             return
         old = "" if self.replace else self.values[self.focus]
-        if len(old) < 10:
-            self.values[self.focus] = old + char.replace(",", ".")
+        if len(old) < 10 and self.set_value(self.focus, old + char.replace(",", ".")):
             self.replace = False
             self.error = ""
 
     def key(self, symbol, modifiers):
+        if self.confirm:
+            # Only a click confirms: Enter can never replace a world.
+            if symbol == arcade.key.ESCAPE:
+                self.confirm=None
+            return
         if self.chooser is not None:
             action={arcade.key.ESCAPE:"Back",arcade.key.LEFT:"Previous",arcade.key.RIGHT:"Next"}.get(symbol)
             if action:
@@ -576,46 +735,53 @@ class Settings:
             return "Cancel"
         if symbol == arcade.key.TAB:
             delta = -1 if modifiers & arcade.key.MOD_SHIFT else 1
-            if self.live:
-                start=self.focus if self.focus is not None else (self.indices[self.page][0]-1 if delta>0 else self.indices[self.page][-1]+1)
-                self.select(next(j for n in range(1,len(FIELDS)+1)
-                                 if (j:=(start+delta*n)%len(FIELDS)) in self.live_fields))
-                return
-            visible=self.indices[self.page]
-            self.select(visible[0 if delta>0 else -1] if self.focus is None else (self.focus+delta)%len(FIELDS))
+            visible = self.indices[self.page]
+            start = self.focus if self.focus is not None else (visible[0]-1 if delta>0 else visible[-1]+1)
+            self.select(next((j for n in range(1,len(FIELDS)+1)
+                              if not self.locked(j:=(start+delta*n)%len(FIELDS))),None))
         elif symbol == arcade.key.SPACE and self.focus in SWITCHES:
             self.toggle(self.focus)
         elif symbol in (arcade.key.LEFT,arcade.key.RIGHT):
             self.page=(self.page+(1 if symbol==arcade.key.RIGHT else -1))%len(PAGES)
             self.select(None)
         elif symbol == arcade.key.BACKSPACE and self.focus is not None and self.focus not in SWITCHES:
-            self.values[self.focus] = "" if self.replace else self.values[self.focus][:-1]
-            self.replace = False
+            if self.set_value(self.focus, "" if self.replace else self.values[self.focus][:-1]):
+                self.replace = False
         elif symbol in (arcade.key.ENTER, arcade.key.NUM_ENTER):
-            return "Apply live" if self.live else "Start simulation"
+            return "Apply live" if self.live else self.request("Start simulation")
 
     def read(self):
         result = deepcopy(self.base)
         for i, (section, key, label, numeric, upper) in enumerate(FIELDS):
-            low = {"width":400,"height":400,"feature_size":20,"csv_interval":1,"confirmation_generations":1,"season_days": 1, "day_seconds": 1, "night_vision_pct": 1, "simulation_speed": .25, "ticks_per_second": 1, "hidden_neurons": 1}.get(key, 0)
+            if self.live and i not in self.live_fields:
+                continue  # The existing world keeps its own value.
+            low = LOWS.get((section, key), 0)
+            positive = (section, key) in POSITIVE
             try:
-                value = numeric(self.values[i])
-                if not math.isfinite(value) or not low <= value <= upper:
+                value = numeric(self.effective(i))
+                if not math.isfinite(value) or not low <= value <= upper or (positive and not value):
                     raise ValueError
             except ValueError:
                 self.select(i)
                 kind = "whole number" if numeric is int else "number"
-                raise ValueError(f"{label} needs a {kind} between {low:g} and {upper:g}.") from None
+                span = (f"above 0, at most {upper:.12g}" if positive else
+                        f"between {low:.12g} and {upper:.12g}")
+                raise ValueError(f"{label} needs a {kind} {span}.") from None
             result[section][key] = value
         org, food, evo = result["organisms"], result["food"], result["evolution"]
-        if not evo["mate_distance"] or not evo["scent_half_life"]:
-            raise ValueError("Mating distance and scent half-life must be positive.")
-        Mating(evo, result["world"]["ticks_per_second"])  # Lifetime and override limits.
-        validate_structure(result["brain"])
-        validate_food(food)
-        validate_diet(result["diet"])
-        sleep_rules(result["brain"])
-        validate_genetics(result["genetics"])
+        try:
+            Mating(evo, result["world"]["ticks_per_second"])  # Lifetime and override limits.
+            validate_structure(result["brain"])
+            validate_food(food)
+            validate_diet(result["diet"])
+            sleep_rules(result["brain"])
+            validate_genetics(result["genetics"])
+        except ValueError as exc:
+            message = str(exc)
+            for (_, key), label in NAMES.items():
+                if '_' in key:
+                    message = re.sub(rf"\b{key}\b", f"'{label}'", message)
+            raise ValueError(message) from None
         if not 0 < org["initial_energy"] <= org["max_energy"]:
             raise ValueError("Initial energy must be positive and within maximum energy.")
         if not 0 < evo["reproduction_energy_threshold"] <= org["max_energy"]:
@@ -624,14 +790,6 @@ class Settings:
             raise ValueError("Offspring share must be greater than 0 and less than 1.")
         if org["initial_population"] * max(food["max_count"],food["initial_count"]) > 4000000:
             raise ValueError("Initial population × larger food count must be at most 4,000,000.")
-        if self.live:
-            return result
-        if not result['terrain']['enabled']:
-            result['brain']['shelter'] = 0
-        if result['brain']['predation'] or result['brain']['shelter']:
-            result['brain']['interactions'] = 1
-        if result['terrain']['seasons'] or result['brain']['sleep']:
-            result['terrain']['day_night'] = 1
         return result
 
     def label(self, tag, text, x, y, size, color, center=False, bold=False):
@@ -659,7 +817,8 @@ class Settings:
         content_w = self.width - 2 * left
         small = self.font
         bar = h-(34 if h>=720 else 21)
-        self.label("title","Live settings" if self.live else "Simulation settings",left,bar,20 if h>=720 else 15,THEME["text_primary"],bold=True)
+        title = "Live settings" if self.live else "New world setup" if self.has_world else "Simulation settings"
+        self.label("title",title,left,bar,20 if h>=720 else 15,THEME["text_primary"],bold=True)
         if self.chooser is not None:
             self.draw_files()
             return
@@ -669,11 +828,16 @@ class Settings:
             self.label(action,action,x+width/2,bar,12,THEME["accent_mint"],True,True)
         x=left+(250 if h>=720 else 210)
         legend=(("live","Changes during this run" if self.live else "Can change during a run"),
-                ("locked" if self.live else "fixed","Locked until a new world" if self.live else "Needs a new world"))
+                ("locked" if self.live else "fixed","Locked until a new world" if self.live else "Needs a new world"),
+                ("inactive","No effect: feature off"))
+        colours={"live":"live_setting","locked":"locked_border","fixed":"text_primary","inactive":"accent_amber"}
+        limit=min(r[0] for r in self.tools.values())
         for tag,text in legend:
-            fill(x,bar-6,4,12,THEME[{"live":"live_setting","locked":"text_muted","fixed":"text_primary"}[tag]])
+            if x+170>limit:
+                break
+            fill(x,bar-6,4,12,THEME[colours[tag]])
             self.label(("legend",tag),text,x+11,bar,11,THEME["text_secondary"])
-            x+=205
+            x+=185
         for i,(x,y,w,th) in enumerate(self.tabs):
             active = self.page==i
             fill(x,y,w,th,THEME["button_bg"] if active else THEME["card_bg"])
@@ -693,20 +857,25 @@ class Settings:
             hover = i==self.hover_box
             field = FIELDS[i][2]
             left_edge = x+w+32-(content_w-self.gap)/2
-            locked=self.live and i not in self.live_fields
-            live=i in (self.live_fields if self.live else self.live_capable)
+            locked=self.locked(i)
+            live=not locked and i in (self.live_fields if self.live else self.live_capable)
             ink="text_muted" if locked else "live_setting" if live else "text_primary"
             self.label(("field",i),field,left_edge,y+bh/2,small,THEME[ink])
             switch=i in SWITCHES
-            enabled=switch and self.values[i]=='1'
+            enabled=switch and self.effective(i)=='1'
             value=('On' if enabled else 'Off') if switch else self.values[i]
             bg = THEME["accent_mint_dim"] if enabled else THEME["input_active_bg" if active else "input_hover_bg" if hover else "input_bg"]
-            fill(x,y,w,bh,THEME["panel_bg"] if locked else bg)
-            border=THEME["accent_mint" if active else "input_hover_border" if hover else "input_border"]
+            fill(x,y,w,bh,THEME["locked_bg"] if locked else bg)
+            border=THEME["locked_border" if locked else
+                         "accent_mint" if active else "input_hover_border" if hover else "input_border"]
             outline(x,y,w,bh,border,2 if active else 1)
             if live:
                 fill(x,y,4,bh,THEME["live_setting"])
             self.label(("value",i),value,x+w/2,y+bh/2,small,THEME["text_muted" if locked else "accent_mint" if enabled else "text_primary"],True,True)
+            if locked:
+                self.draw_padlock(x+w-16,y+bh/2)
+            if i in self.skipped or self.inactive_note(i):
+                arcade.draw_circle_filled(x-9,y+bh/2,3.5,THEME["accent_amber"])
         hints = {
             "Perception":"Awake creatures eat recognised food on contact. Recall requires sensory memory. Zero uses current sight or smell only.",
             "Mating":"Minimum age applies to founders and offspring. Set it to 0 for immediate maturity. Parent cooldown is separate.",
@@ -717,16 +886,18 @@ class Settings:
             "Food":"Initial food can exceed the regeneration limit. Meat energy is per carcass unit before digestion.",
             "Predation":"Predation enables interactions between creatures.",
         }
-        note=self.error or self.notice or hints.get(PAGES[self.page][0],
-            "Start simulation uses your edits in a new world. Restart uses the previous settings.")
+        default=("Nothing changes until you start the new world and confirm. Restart repeats the current settings."
+                 if self.has_world else
+                 "Start simulation uses your edits in a new world. Restart uses the previous settings.")
+        note=self.error or self.notice or hints.get(PAGES[self.page][0],default)
         if self.live:
-            note=self.error or self.notice or "Blue fields affect this run. Grey fields are locked. Enter applies edits. Esc cancels."
+            note=self.error or self.notice or "Blue fields affect this run. Grey fields are locked. Enter applies edits. Esc discards them."
         self.label("message",note,left,self.bottom-26 if h>=720 else 61,12 if self.width>=1080 else 10,
                    THEME["accent_coral" if self.error else "text_secondary"])
         # Action buttons
         for name, (bx, by, bw, bh) in self.buttons.items():
             is_primary = name in ("Start simulation","Apply live")
-            hovered = name == self.hover_button
+            hovered = name == self.hover_button and not self.confirm
             if is_primary:
                 bg = THEME["button_primary_hover_bg"] if hovered else THEME["button_primary_bg"]
                 fg = THEME["text_dark"]
@@ -736,17 +907,42 @@ class Settings:
             fill(bx, by, bw, bh, bg)
             if not is_primary:
                 outline(bx, by, bw, bh, THEME["input_hover_border"] if hovered else THEME["card_border"], 1)
-            caption = {"Restore factory settings":"Factory settings"}.get(name,name)
+            caption = {"Restore factory settings":"Factory settings",
+                       "Start simulation":"Start new world" if self.has_world else name}.get(name,name)
             self.label(name,caption,bx+bw/2,by+bh/2,min(13, max(9,int(bw/15))),fg,center=True,bold=True)
         if self.hover_field in self.indices[self.page]:
             self.draw_tooltip(self.hover_field)
+        if self.confirm:
+            self.draw_confirm()
+
+    def draw_padlock(self,x,y):
+        colour=THEME["text_muted"]
+        arcade.draw_arc_outline(x,y+1,7,10,colour,0,180,2)
+        arcade.draw_lbwh_rectangle_filled(x-5,y-6,10,7,colour)
+
+    def draw_confirm(self):
+        x,y,w,h=self.dialog
+        arcade.draw_lbwh_rectangle_filled(0,0,self.width,self.height,(0,0,0,160))
+        arcade.draw_lbwh_rectangle_filled(x,y,w,h,THEME["card_bg"])
+        arcade.draw_lbwh_rectangle_outline(x,y,w,h,THEME["accent_coral"],2)
+        self.label("confirm_title","Replace the current world?",x+w/2,y+h-36,16,THEME["text_primary"],True,True)
+        self.label("confirm_body","Anything not saved is lost. Press Esc to keep it.",
+                   x+w/2,y+h-76,12,THEME["text_secondary"],True)
+        for name,rect in self.dialog_buttons.items():
+            bx,by,bw,bh=rect
+            hovered=name==self.hover_button
+            arcade.draw_lbwh_rectangle_filled(*rect,THEME["button_hover_bg" if hovered else "button_bg"])
+            arcade.draw_lbwh_rectangle_outline(*rect,THEME["accent_coral" if name=='Replace world' else "card_border"],1)
+            self.label(("confirm",name),name,bx+bw/2,by+bh/2,13,THEME["text_primary"],True,True)
 
     def status(self,i):
         """When an edit to this field can take effect, for its tooltip."""
         section,key=FIELDS[i][:2]
+        if self.locked(i):
+            return self.lock_note(i)
         if key=='simulation_speed':
             return 'Applies to new runs. Use Shift+↑ / Shift+↓ during a run.'
-        if i in (self.live_fields if self.live else self.live_capable):
+        if i in self.live_capable:
             return 'Can change during a run.'
         if (section,key) in every_live_key():
             return 'Live only when its feature is on. In this world it needs a new run.'
@@ -754,10 +950,14 @@ class Settings:
 
     def tooltip_layout(self,i):
         section,key,title=FIELDS[i][:3]
-        live=i in (self.live_fields if self.live else self.live_capable)
+        live=not self.locked(i) and i in (self.live_fields if self.live else self.live_capable)
         parts=((('tip_title',i),title,THEME["text_primary"],True),
                (('tip_body',i),TEXTS[section,key],THEME["text_secondary"],False),
                (('tip_status',i,live),self.status(i),THEME["live_setting" if live else "text_muted"],False))
+        notes=[self.inactive_note(i),
+               f'Skipped on load: {self.skipped[i]}' if i in self.skipped else None]
+        parts+=tuple((('tip_note',i,n),note,THEME["accent_amber"],False)
+                     for n,note in enumerate(notes) if note)
         width=min(TOOLTIP_WIDTH,self.width-24)
         texts=[]
         for tag,text,color,bold in parts:
@@ -768,7 +968,7 @@ class Settings:
             if obj.text!=text:
                 obj.text=text
             texts.append(obj)
-        height=sum(t.content_height for t in texts)+12*2+6*2
+        height=sum(t.content_height for t in texts)+12*2+6*(len(texts)-1)
         row_y,row_height=self.rows[i][1],self.rows[i][3]
         x=max(8,min(self.mouse[0]+14,self.width-width-8))
         # Below the hovered row, or above it when there is no room, so the value stays visible.
@@ -806,12 +1006,8 @@ class Settings:
                 self.file_actions={}
             else:
                 path=self.chooser[action]
-                draft=Settings(self.base,self.width,self.height)
-                draft.values=presets.load(path,self.base,FIELDS)
-                checked=draft.read()
-                self.values=[str(checked[s][k]) for s,k,*_ in FIELDS]
+                self.take(presets.load(path,self.base,FIELDS),'Imported file')
                 self.chooser=None
-                self.notice='Imported draft. Start simulation uses these settings in a new world.'
         except (ValueError,KeyError,TypeError,OSError,OverflowError,StopIteration,AttributeError,
                 RecursionError,presets.csv.Error) as exc:
             self.error='Settings file error. '+(str(exc)[:85] or 'Empty file.')

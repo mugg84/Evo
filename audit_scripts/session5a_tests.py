@@ -276,7 +276,7 @@ def keyboard(folder):
 
         click(win, win.settings_button)
         editor = win.editor
-        editor.select(next(i for i, f in enumerate(FIELDS) if f[:2] == ('world', 'random_seed')))
+        editor.select(next(i for i, f in enumerate(FIELDS) if f[:2] == ('food', 'max_count')))
         world, speed = win.world, win.speed
         for symbol, char in ((key.R, 'r'), (key.C, 'c'), (key.P, 'p')):
             press(win, symbol)
@@ -295,13 +295,12 @@ def keyboard(folder):
         check('Tab and Shift + Tab move between fields; Ctrl + arrow does nothing',
               editor.focus == focus and editor.page == page)
         press(win, key.ESCAPE)
-        click(win, win.settings_button)  # Fresh draft: pending restart-only edits block live editing.
+        click(win, win.settings_button)
         editor = win.editor
         editor.page = next(i for i, p in enumerate(PAGES) if p[0] == 'Predation')
         x, y, w, h = editor.boxes[next(i for i, f in enumerate(FIELDS) if f[1] == 'jaw_damage')]
         win.on_mouse_motion(x - 60, y + h/2, 0, 0)
         shot(win, 'tooltip')
-        click(win, editor.tools['Edit live'])
         win.on_draw()
         x, y, w, h = editor.boxes[next(i for i, f in enumerate(FIELDS) if f[1] == 'tissue_limit')]
         win.on_mouse_motion(x + 20, y + h/2, 0, 0)

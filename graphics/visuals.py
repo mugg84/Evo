@@ -31,6 +31,8 @@ THEME = {
     "button_primary_bg": (72, 214, 152, 255),
     "button_primary_hover_bg": (96, 232, 172, 255),
     "live_setting": (122, 190, 255, 255),
+    "locked_bg": (38, 43, 50, 255),
+    "locked_border": (86, 94, 105, 255),
     "tooltip_bg": (24, 37, 52, 255),
     "text_primary": (235, 243, 250, 255),
     "text_secondary": (184, 202, 218, 255),

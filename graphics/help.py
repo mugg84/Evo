@@ -10,7 +10,7 @@ COLUMNS = (
         ("Space", "Pause / resume"),
         ("Shift + ↑", "Faster"),
         ("Shift + ↓", "Slower"),
-        ("R", "Restart now with the same settings"),
+        ("R", "Restart, same settings (press twice)"),
         ("F8", "Fast-forward view on / off (Esc leaves)"),
     )),
      ("Camera & selection", (

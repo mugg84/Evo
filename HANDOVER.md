@@ -1,6 +1,7 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Settings stage 1 (2027-01-02): provisionally accepted, headless checks only, committed, not pushed.** Awaiting review and graphical testing; section below
 - **Session 5C (corrections, report automation, validation): implemented, tested and committed locally, not pushed or tagged** (2027-01-01). Next: extended manual playtesting by the user; no further changes until they decide on refinements. Outstanding issues: ROADMAP.md
 - **Session 5B (reports and analyser): committed (`b1c8ba5`), not pushed**
 - **Session 5A (interface and usability): committed (`788b573`), not pushed**
@@ -8,6 +9,19 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Settings stage 1 (2027-01-02, committed, not pushed)
+
+Follows the accepted settings audit (chat only). Live allow-list, factory defaults, layout and mechanics unchanged.
+
+- Settings opens in live mode for a running or paused world; "Edit live" removed. "New world setup" is a separate mode with "Back to live"; startup and extinction open in setup
+- Locked fields: grey, padlock, reason in tooltip; blocked for click, typing, Backspace, Space, Tab, error selection and loads
+- Replacing a world: confirmation by click only (Enter and double-click cannot confirm). R needs a second press (key released in between) within 4 s
+- Live Import / Restore / Factory change live fields only, report skipped ones, and are rejected whole if the result is invalid
+- Lower bounds match the simulation; forced switches are shown and disabled instead of applied silently; amber dot marks settings with no effect
+- New: `graphics/setting_rules.py`, `audit_scripts/settings_stage1_tests.py` (headless, passes)
+- **Not run:** anything opening a window (`session5a_tests.py` was updated for the new flow; only its `live_marks` ran), 3C / 4A / 4B / 5C and statistics tests, simulation runs, benchmarks
+- F9 load keeps no extra confirmation (decided); HANDOVER is sufficient documentation
 
 ## Statistics stage 2 (2027-01-02, committed, not pushed; awaiting review)
 
