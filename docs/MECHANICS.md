@@ -161,9 +161,9 @@ There is no bite size limit: one bite can empty a carcass.
 one for one, limited to 1% of current energy per tick, up to `tissue_limit` (15) x size^2.
 `recovery = metabolism^0.5`.
 
-**Diet label** (display): after 3 carrion or plant "feeds" (plant meals that raised energy, plus bites):
-herbivore if plants >= 90% of energy eaten, predator if own kills >= 60%, scavenger if others' carrion >= 60%,
-else omnivore.
+**Diet class** (display, lifetime): meat share of feeding energy. Herbivore under 10%, omnivore 10 to 90%, carnivore
+over 90%; unclassified under 3 meals. A meal is one plant or fungus item that raised energy, or one carcass per eater
+(later bites of it add energy only). Scavenging, eating own kills and attacking are measured separately.
 
 ## 7. Reproduction and mating
 

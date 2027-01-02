@@ -983,7 +983,10 @@ class EvolutionWindow(arcade.Window):
         # Shortcut hints stay visible whenever the fixed cards leave room for them.
         floor = self.FOOTER_TOP + 8
         core = 3*(metric_h+card_gap) + speed_h + card_gap
-        hints = top_cursor - core - floor >= 106
+        # The evolution figures and colour legend come before the shortcut hints.
+        vitals_step = 18 if not compact else 16
+        vitals_h = 5*vitals_step + 14
+        hints = top_cursor - core - floor >= 106 + vitals_h + card_gap + 60
         if hints:
             floor += 106
 
@@ -1009,6 +1012,44 @@ class EvolutionWindow(arcade.Window):
         self._label("actual", f"Measured   {actual}", card_x + 12, cy + 15 if not compact else cy + 12, 10, THEME["text_muted"])
         top_cursor = cy - card_gap
 
+        # Rates come from the 5 s history samples: simulated time, last full minute.
+        population = self.world.organisms
+        history, survey = self.world.history, self.world.survey
+        row = history.rows[-1]
+        def rate(value):
+            return f"{value:,}" if population and value is not None else "—"
+        records = self.world.lineage.records
+        generation = (f"{sum(records[o.uid].generation for o in population) / len(population):.1f}"
+                      if population else "—")
+        vitals = (("Births / min", rate(row[3])), ("Deaths / min", rate(row[4])),
+                  ("Mean generation", generation),
+                  ("Species", f"{survey.total:,}"),
+                  ("Candidate groups", f"{len(survey.rows) - survey.total:,}"))
+        step = vitals_step
+        if top_cursor - vitals_h >= floor:
+            bottom = top_cursor - vitals_h
+            fill(card_x, bottom, card_w, vitals_h, THEME["card_bg"])
+            outline(card_x, bottom, card_w, vitals_h, THEME["card_border"], 1)
+            for i, (name, value) in enumerate(vitals):
+                y = top_cursor - 7 - step*(i+.5)
+                self._label(("vital", i), name, card_x + 12, y, 10, THEME["text_secondary"])
+                self._label(("vital_value", i), value, card_x + card_w - 12, y, 10,
+                            THEME["text_primary"], bold=True, anchor_x="right")
+            top_cursor = bottom - card_gap
+
+        # Creature colour blends inherited swimming and water oxygen uptake.
+        if top_cursor - 52 >= floor:
+            self._label("colour_title", "COLOUR = HABITAT TRAITS", card_x, top_cursor-7,
+                        9, THEME["text_muted"], bold=True)
+            top_cursor -= 20
+            for i in range(32):
+                fill(card_x + i*card_w/32, top_cursor-13, card_w/32+0.5, 7,
+                     PALETTE[round(i*100/31)])
+            for i, (name, anchor) in enumerate((("Land", "left"), ("Mixed", "center"), ("Water", "right"))):
+                self._label(("phenotype", i), name, card_x + i*card_w/2, top_cursor-27,
+                            9, THEME["text_secondary"], anchor_x=anchor)
+            top_cursor -= 40
+
         # Compact Camera Zoom card
         zoom_h = 40 if not compact else 36
         if top_cursor - zoom_h >= floor:
@@ -1018,57 +1059,6 @@ class EvolutionWindow(arcade.Window):
             self._label("cam_lbl", "CAMERA ZOOM", card_x + 12, cy + zoom_h * 0.5, 9, THEME["text_muted"], bold=True)
             self._label("cam_val", f"{self.camera_ctrl.zoom:.2f}x", card_x + card_w - 12, cy + zoom_h * 0.5, 11, THEME["text_primary"], bold=True, anchor_x="right")
             top_cursor = cy - card_gap
-
-        # Live means of the six inherited multipliers, relative to the configured base.
-        if self.world.genetics and top_cursor - 138 >= floor:
-            population = self.world.organisms
-            values = zip(*(o.body.genes for o in population))
-            means = [sum(column) / len(population) for column in values]
-            bottom = top_cursor - 138
-            fill(card_x, bottom, card_w, 138, THEME["card_bg"])
-            outline(card_x, bottom, card_w, 138, THEME["card_border"], 1)
-            self._label("genes_title", "MEAN GENES", card_x + 12, top_cursor - 17, 9,
-                        THEME["accent_mint"], bold=True)
-            for i, name in enumerate(("Size", "Muscle", "Senses", "Field of vision", "Agility", "Aspect")):
-                y = top_cursor - 36 - i * 18
-                self._label(("gene", i), name, card_x + 12, y, 10, THEME["text_secondary"])
-                value = f"{means[i]:.3f}" if means else "—"
-                self._label(("mean", i), value, card_x + card_w - 12, y, 10,
-                            THEME["text_primary"], bold=True, anchor_x="right")
-            top_cursor = bottom - card_gap
-
-        if self.world.diet and top_cursor - 92 >= floor:
-            population = self.world.organisms
-            means = [sum(v) / len(population) for v in zip(*(o.digestion for o in population))]
-            bottom = top_cursor - 92
-            fill(card_x, bottom, card_w, 92, THEME["card_bg"])
-            outline(card_x, bottom, card_w, 92, THEME["card_border"], 1)
-            self._label("diet_title", "MEAN DIGESTION", card_x + 12, top_cursor - 17,
-                        9, THEME["accent_mint"], bold=True)
-            for i, name in enumerate(("Algae", "Fruit", "Fungi")):
-                y = top_cursor - 38 - i * 20
-                self._label(("diet", i), name, card_x + 12, y, 10, THEME["text_secondary"])
-                value = f"{means[i]:.1%}" if means else "—"
-                self._label(("eff", i), value, card_x + card_w - 12, y, 10,
-                            THEME["text_primary"], bold=True, anchor_x="right")
-            top_cursor = bottom - card_gap
-
-        if top_cursor - 36 >= floor:
-            for i in range(32):
-                fill(card_x + i*card_w/32, top_cursor-13, card_w/32+0.5, 7,
-                     PALETTE[round(i*100/31)])
-            for i, (name, anchor) in enumerate((("Land", "left"), ("Mixed", "center"), ("Water", "right"))):
-                self._label(("phenotype", i), name, card_x + i*card_w/2, top_cursor-27,
-                            9, THEME["text_secondary"], anchor_x=anchor)
-            top_cursor -= 40
-
-        web = self.world.web
-        if web and top_cursor - 20 >= floor:
-            self._label("combat", f"Strikes {web.strikes}   Kills {web.kills}", card_x, top_cursor-10,
-                        9, THEME["accent_mint"], bold=True)
-            if top_cursor - 36 >= floor:
-                self._label("carrion", f"Carcasses {len(web.remains)}   Meals {web.meals}",
-                            card_x, top_cursor-28, 9, THEME["text_secondary"])
         # Bottom controls legend
         if hints:
             legend_top = floor - 22

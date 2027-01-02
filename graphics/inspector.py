@@ -295,10 +295,11 @@ class Inspector:
         if 'Diet' in self.expanded:
             if h and tick >= world.web.diet_start:
                 from simulation.predation import STRATEGIES
-                yield 'Strategy', STRATEGIES[h.strategy()]
-                yield 'Tracked feeds', str(h.feeds)
+                yield 'Diet (lifetime)', STRATEGIES[h.strategy()]
+                yield 'Feeding events', str(h.feeds)
                 total = h.nonmeat+h.carrion+h.hunted
-                for name,val in [('Non-meat',h.nonmeat),('Scavenged',h.carrion),('Own kills',h.hunted)]:
+                yield 'Meat share', f'{(h.carrion+h.hunted)/total:.1%}' if total else '—'
+                for name,val in [('Plants & fungi',h.nonmeat),('Scavenged',h.carrion),('Own kills',h.hunted)]:
                     yield name, f'{val:.1f}  ({val/total:.1%})' if total else '—'
             for i, name in enumerate(('Algae','Fruit','Fungi')):
                 yield name+' eaten', str(life.meals[i])

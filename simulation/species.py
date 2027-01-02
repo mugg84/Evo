@@ -1,7 +1,7 @@
 """Observational birth cohorts. No simulation RNG or control inputs."""
 import presets
 from simulation import report_metrics
-from simulation.habitat_report import Habitat, FIELDS as HABITAT_FIELDS
+from simulation.habitat_report import Habitat, MIN_SECONDS, FIELDS as HABITAT_FIELDS
 from simulation.diagnostics import Diagnostics, FIELDS, CAUSES
 from collections import Counter, defaultdict, deque
 import csv
@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 from statistics import fmean
 from simulation.mating import inherited_traits, eligible
-from simulation.predation import STRATEGIES
+from simulation.predation import STRATEGIES, UNCLASSIFIED
 
 COMBAT={'attack_mean_pct':'attack','armour_mean_pct':'armour','meat_digestion_mean_pct':'meat'}
 
@@ -176,7 +176,7 @@ class Survey:
             if w.terrain:
                 lives=[w.lineage.records[o.uid] for o in animals]
                 shares=[life.wet/(w.history.tick-max(life.born,w.lineage.start)) for life in lives
-                        if w.history.tick>max(life.born,w.lineage.start)]
+                        if w.history.tick-max(life.born,w.lineage.start)>=MIN_SECONDS*w.history.hz]
                 row['time_wet_mean_pct']=100*fmean(shares) if shares else None
             if w.genetics:
                 for key in animals[0].body.genes._fields:
@@ -187,7 +187,8 @@ class Survey:
                 row['night_gene_mean_pct']=100*fmean(o.night_trait for o in animals)
             if w.web:
                 diets=Counter(w.web.records[o.uid].strategy() for o in animals)
-                row['diet']=STRATEGIES[diets.most_common(1)[0][0]]
+                known=[k for k in range(UNCLASSIFIED) if diets[k]]
+                row['diet']=STRATEGIES[max(known,key=diets.__getitem__) if known else UNCLASSIFIED]
                 for k,name in enumerate(STRATEGIES):
                     row[name.lower()]=diets[k]
             self.rows.append(row)

@@ -106,6 +106,9 @@ shrinking variety.
 | `algae_present`, `fruit_present`, `fungi_present` | Which food is scarce; total `food` hid this |
 | `carcass_energy` | Meat available, not only the number of carcasses |
 | `death_age_s_sum` | Cumulative; interval difference divided by deaths is mean lifespan |
+| `meat_meals`, `*_meat_meals` | One per eater per carcass, not one per bite |
+| `herbivore`, `omnivore`, `carnivore`, `unclassified` | `group` rows; living members by lifetime diet (meat under 10%, 10 to 90%, over 90%, fewer than 3 meals) |
+| `newborn_unobserved`, `time_wet_*` | Habitat use needs 30 s of observation; younger creatures are counted as unobserved |
 | `sleep_end_<reason>`, `sleep_bout_s_sum` | Cumulative; whether sleep ends by choice or is broken, and bout length |
 | `strike_hits`, `strikes_on_sleepers` | Cumulative; separates evasion from lethality, and predation on sleepers |
 | `parent_sum_<trait>`, `parent_samples` | Cumulative, two samples per birth. Interval parent mean minus population mean shows which traits reproduce |

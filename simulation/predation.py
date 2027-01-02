@@ -1,5 +1,5 @@
 """Optional food web. All targeting uses the same periodic geometry as vision."""
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 import numpy as np
 from simulation.genetics import Genes
 
@@ -58,7 +58,12 @@ class MouthRules:
 
 
 TRIGGER = .12
-STRATEGIES = ('Herbivore', 'Omnivore', 'Scavenger', 'Predator', 'Pending')
+# Dietary class from the meat share of lifetime feeding energy. Hunting, scavenging
+# and attacking are separate behaviour measurements, not classes.
+STRATEGIES = ('Herbivore', 'Omnivore', 'Carnivore', 'Unclassified')
+UNCLASSIFIED = STRATEGIES.index('Unclassified')
+MIN_FEEDS = 3  # Plant or fungus items plus distinct carcasses.
+HERBIVORE_BELOW, CARNIVORE_ABOVE = .10, .90
 CARCASS = dict(recovery_pct=80., tissue_limit=12., tissue_growth=.08,
                decay_base=.08, decay_pct=1.5, mass_scaling=1)
 
@@ -90,14 +95,13 @@ class Hunter:
     feeds: int = 0
 
     def strategy(self):
-        total = self.nonmeat + self.carrion + self.hunted
-        if self.feeds < 3 or total <= 0:
-            return 4
-        if self.nonmeat >= .90*total:
+        meat = self.carrion + self.hunted
+        total = self.nonmeat + meat
+        if self.feeds < MIN_FEEDS or total <= 0:
+            return UNCLASSIFIED
+        if meat < HERBIVORE_BELOW*total:
             return 0
-        if self.hunted >= .60*total:
-            return 3
-        if self.carrion >= .60*total:
+        if meat > CARNIVORE_ABOVE*total:
             return 2
         return 1
 
@@ -107,6 +111,7 @@ class Remains:
     y: float
     energy: float
     killer: int
+    eaters: list = field(default_factory=list)  # Observation only: one meal per eater.
 
 class FoodWeb:
     def __init__(self, seed):
@@ -130,7 +135,9 @@ class FoodWeb:
         self.diet_rows.append(((world.history.tick-self.diet_start)//world.ticks_per_second,*counts))
 
     def finish_life(self, world, organism):
-        if organism.born_tick <= self.diet_start:
+        # Lives that began before tracking are incomplete. Founders count when
+        # tracking started with the world.
+        if self.diet_start and organism.born_tick <= self.diet_start:
             return
         result = self.completed[self.records[organism.uid].strategy()]
         result[0] += 1
@@ -173,8 +180,8 @@ class FoodWeb:
             self.completed = d['completed']
             elapsed = world.history.tick-self.diet_start
             if (elapsed < 0 or len(self.diet_rows)!=1+elapsed//(5*world.ticks_per_second)
-                    or any(len(row)!=6 for row in self.diet_rows)
-                    or len(self.completed)!=5 or any(len(pair)!=2 for pair in self.completed)):
+                    or any(len(row)!=1+len(STRATEGIES) for row in self.diet_rows)
+                    or len(self.completed)!=len(STRATEGIES) or any(len(pair)!=2 for pair in self.completed)):
                 raise ValueError('Invalid diet tracking data')
         else:
             self.start_diets(world)
@@ -356,12 +363,18 @@ class FoodWeb:
             gain = float(bite*efficiency)
             energy[i] += gain
             body.energy -= float(bite)
+            # Later bites of the same carcass add energy, not another meal.
+            first = pop[i].uid not in body.eaters
+            if first:
+                body.eaters.append(pop[i].uid)
+                h.feeds += 1
+                self.meals += 1
             if diag:
                 diag.total['meat_gain']+=gain
-                diag.total[diag.phase+'_meat_meals']+=1
-                w.recognition.count_meal(w,pop[i],body)
+                if first:
+                    diag.total[diag.phase+'_meat_meals']+=1
+                    w.recognition.count_meal(w,pop[i],body)
             h.gained += gain
-            h.feeds += 1
             if body.killer != pop[i].uid:
                 h.scavenged += gain
                 h.carrion += gain
@@ -370,7 +383,6 @@ class FoodWeb:
                 self.own_energy += gain
                 h.hunted += gain
             fed.add(i)
-            self.meals += 1
         # Each pass changes only its own creature's energy, so a copy is safe to test.
         for i,(h,reserve,air) in enumerate(zip(stats,energy.tolist(),oxygen)):
             if reserve<=0 or air<=0 or h.health<=0:

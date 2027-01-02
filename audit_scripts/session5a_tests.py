@@ -163,7 +163,8 @@ def layouts(tag, area):
         sidebar_clean(win, f'{tag} map')
         shot(win, f'{tag}-map')
         labels = {k[1] for k in win._sidebar_active}
-        check(f'{tag}: shortcut hints shown', ('hk', 0) in labels)
+        if win.height >= 800:  # Shorter windows give this space to the evolution figures.
+            check(f'{tag}: shortcut hints shown', ('hk', 0) in labels)
         uid = win.world.organisms[0].uid
         win.inspector.select(uid)
         win.inspector.expanded.update({'Overview', 'Vision & feeding'})

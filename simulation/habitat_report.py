@@ -2,6 +2,7 @@
 from collections import Counter
 
 BANDS=('land','mixed','water')
+MIN_SECONDS=30  # Less observation than this says nothing about habitat use.
 TRAITS=('swim','water_uptake','time_wet')
 BINS=tuple(f'{i*10}_{(i+1)*10}' for i in range(10))
 COUNTS=('lives','offspring','parent_links','wet_ticks','observed_ticks','only_land','only_water')
@@ -76,12 +77,12 @@ class Habitat:
                 data['wet_now' if w.terrain.in_water(o.x,o.y) else 'dry_now']+=1
                 life=w.lineage.records[o.uid]
                 n=age(w,life)
-                if n:
+                data['wet_living_ticks']+=life.wet
+                data['living_ticks']+=n
+                if n>=MIN_SECONDS*w.history.hz:
                     data['living_only_water']+=int(life.wet==n)
                     data['living_only_land']+=int(life.wet==0)
                     values['time_wet'].append(life.wet/n)
-                    data['wet_living_ticks']+=life.wet
-                    data['living_ticks']+=n
                 else:
                     data['newborn_unobserved']+=1
         for key,vals in values.items():

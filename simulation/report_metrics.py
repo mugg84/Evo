@@ -6,7 +6,7 @@ runs only when a CSV snapshot is written.
 from collections import defaultdict
 import numpy as np
 from simulation.diet import KINDS, INDEX
-from simulation.habitat_report import band
+from simulation.habitat_report import band, MIN_SECONDS
 from simulation.predation import STRATEGIES
 from simulation.rest import REASONS
 
@@ -75,7 +75,7 @@ def observe(w,o):
            fatigue=o.fatigue if w.rest else None,
            oxygen=100*o.oxygen if w.respiration else None,
            wet=w.terrain.in_water(o.x,o.y) if w.terrain else None,
-           time_wet=life.wet/watched if w.terrain and watched>0 else None,
+           time_wet=life.wet/watched if w.terrain and watched>=MIN_SECONDS*w.ticks_per_second else None,
            offspring=len(life.children),meals=life.meals,
            night_awake=1-o.night_rest/o.nights if w.rest and o.nights else None,
            health=None,strikes=0,kills=0,plant=0.,scavenged=0.,hunted=0.)

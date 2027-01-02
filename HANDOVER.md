@@ -9,6 +9,24 @@
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
 
+## Statistics stage 1 (2027-01-02, committed, not pushed; awaiting review)
+
+Audit approved: seven tabs, three stages. Only stage 1 is done.
+
+- **Diet:** meat share of lifetime energy (<10% herbivore, 10-90% omnivore, >90% carnivore, under 3 meals unclassified). One meal per carcass per eater; 3-meal minimum kept (98.5% of lives classified at 3 kept that class)
+- **Also:** meat in meals, digestion trend and distributions; recent (60 s, 5+ deaths) and since-start age at death; founders in completed lives; lifetime in water needs 30 s; new sidebar (hints hidden under 800 px high)
+- **Save format 39:** older saves are refused. CSV diet columns changed
+- **Check:** `audit_scripts/stats_stage1_tests.py BASE_DIR` (`git archive 60bcca5`): simulation identical to before, ms/tick unchanged
+- **Next, not started:** stage 2 (seven tabs), stage 3 (recent behaviour, selection, missing trends)
+
+## Statistics interface audit (2027-01-02, audit; sustained benchmark still deferred)
+
+CPU optimisation accepted by the user. **Sustained benchmark deferred** until Evolution 2.0 is not benchmarking.
+
+- **Found (fixed in stage 1 except tabs):** `Hunter.strategy()` labels pure carnivores "Omnivore" when neither own kills nor scavenging reaches 60%; there is no aggressor class; meat is missing from Overview food eaten, Mean traits, Distributions and sidebar digestion; completed-lives table excludes founders, habitat reproduction does not; habitat "Lifetime in water" counts one-tick newborns; labels are lifetime values and do not say so
+- **Probe** (seed as configured, 600 s, one run): 70% of the living had eaten meat, meat was 0.8% of their energy, 156 of 167 "Herbivore". Bites per carcass per eater 1.005, so meat "meals" are not materially inflated in this run
+- **Proposed, not approved:** tabs Overview, Traits, Feeding & conflict, Habitat, Behaviour, Species, Diagnostics; overlapping recent-behaviour diet tags plus energy dependence; Movement folded into Habitat; no strikes/kills in the sidebar
+
 ## CPU performance session 3: simulation (2027-01-02, branch `cpu-optimisation`, committed)
 
 Rendering and audio work accepted and stopped. Behaviour unchanged: bit-identical to `9999811`.

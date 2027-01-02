@@ -220,7 +220,7 @@ def populations(b,groups,cohorts,table,add,section):
         if len(groups)>4:
             add(f'\n{len(groups)-4} smaller groups not shown ({fmt(sum(g["alive"] for g in groups)-sum(g["alive"] for g in largest))} creatures).')
     for prefix,title,note in [
-            ('diet:','By observed diet','Labels come from what each creature has eaten, not from genes. Pending means under 3 feeds. '
+            ('diet:','By observed diet','Labels come from what each creature has eaten, not from genes. Herbivore is under 10% meat energy, carnivore over 90%, omnivore between; unclassified means under 3 feeding events. '
              'A finished life is a death of a creature born after diet tracking began.'),
             ('habitat:','By observed habitat','Bands use the share of each life spent in water: land up to 20%, water 80% or more. This is behaviour, not the swim gene.')]:
         sets=[(g['group'].split(':',1)[1],g) for g in cohorts if g['group'].startswith(prefix)]
