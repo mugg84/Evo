@@ -9,6 +9,13 @@
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
 
+## Statistics stage 2 (2027-01-02, committed, not pushed; awaiting review)
+
+- Seven tabs, some with views: Overview, Traits, Feeding & Conflict, Habitat, Behaviour, Species, Diagnostics (`graphics/statistics.py`, rewritten; no simulation code changed)
+- Removed from the screen (data and CSV kept): Movement tab, duplicate trait chart, blocked checks, species "Main diet" (now lifetime plant/scavenged/kill energy shares), recent day/night panel
+- Checks: `audit_scripts/stats_stage2_tests.py [SHOTS]` (every view, text overlap, clicks), stage 1, 4B, 5A, 5C pass
+- **Next, not started:** stage 3 (recent behaviour, selection comparison, trends for habitat, sense, thermal traits and generation)
+
 ## Statistics stage 1 (2027-01-02, committed, not pushed; awaiting review)
 
 Audit approved: seven tabs, three stages. Only stage 1 is done.
@@ -17,7 +24,6 @@ Audit approved: seven tabs, three stages. Only stage 1 is done.
 - **Also:** meat in meals, digestion trend and distributions; recent (60 s, 5+ deaths) and since-start age at death; founders in completed lives; lifetime in water needs 30 s; new sidebar (hints hidden under 800 px high)
 - **Save format 39:** older saves are refused. CSV diet columns changed
 - **Check:** `audit_scripts/stats_stage1_tests.py BASE_DIR` (`git archive 60bcca5`): simulation identical to before, ms/tick unchanged
-- **Next, not started:** stage 2 (seven tabs), stage 3 (recent behaviour, selection, missing trends)
 
 ## Statistics interface audit (2027-01-02, audit; sustained benchmark still deferred)
 

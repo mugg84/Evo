@@ -185,7 +185,7 @@ def layouts(tag, area):
                 spill.append(keys)
         check(f'{tag}: help lines fit their columns', not spill, str(spill[:4]))
         press(win, key.ESCAPE)
-        for page in range(11):
+        for page in range(7):
             win.stats.open, win.stats.page = True, page
             shot(win, f'{tag}-stats-{page}')
         win.stats.open = False

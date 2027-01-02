@@ -1,30 +1,74 @@
-"""Live dashboard using the existing screen camera and Arcade text cache."""
+"""Live dashboard using the existing screen camera and Arcade text cache.
+
+Seven tabs, some split into views. Everything here only reads the world.
+"""
 import math
+from collections import defaultdict
 import arcade
 import numpy as np
+from graphics.inspector import adaptation
 from graphics.settings import hit
-from simulation.history import traits
+from simulation.diagnostics import COSTS, GAINS
+from simulation.habitat_report import BANDS, BINS, MIN_SECONDS
 from simulation.mating import eligible
 from simulation.predation import STRATEGIES, MIN_FEEDS
-from simulation.habitat_report import MIN_SECONDS
+from simulation.report_metrics import TRAITS
+from simulation.rest import REASONS
 
 WHITE = (231, 241, 250)
 MUTED = (157, 182, 203)
 GRID = (42, 61, 79)
 CARD = (16, 28, 40)
+STRIPE = (21, 36, 51)
 MINT, BLUE, RED, GOLD, LILAC = ((84, 227, 179), (105, 190, 255), (255, 123, 128),
                                (255, 197, 97), (190, 161, 255))
+ORANGE, LIME, PINK, CREAM = (255, 156, 77), (158, 230, 100), (240, 151, 226), (251, 239, 153)
 GENES = ('Size', 'Muscle', 'Senses', 'Field of vision', 'Agility', 'Aspect', 'Tail', 'Fins', 'Metabolism')
 DIET = ('Algae', 'Fruit', 'Fungi')
 FOOD = DIET + ('Meat',)  # Digestion and meals, in history row order.
-COLORS = (MINT, BLUE, RED, GOLD, LILAC)
 FOODS = (MINT, GOLD, LILAC)
 ALL_FOODS = FOODS + (RED,)
+# History row columns (simulation/history.py).
+ALIVE, FOOD_COUNT, BIRTHS, DEATHS, MEALS, AGE_RECENT, AGE_ALL, TRAIT_BASE = 1, 2, 3, 4, 5, 9, 10, 11
+
+# Tab, then its views.
+TABS = (('Overview', ()),
+        ('Traits', ('Body', 'Digestion & combat', 'Habitat & senses', 'Brain & generation')),
+        ('Feeding & Conflict', ('Diet', 'Getting food', 'Conflict')),
+        ('Habitat', ('Inherited adaptation', 'Habitat use', 'Success')),
+        ('Behaviour', ('Sleep', 'Day & night', 'Mating')),
+        ('Species', ()),
+        ('Diagnostics', ()))
+OVERVIEW, TRAIT_TAB, FEEDING, HABITAT, BEHAVIOUR, SPECIES, DIAGNOSTICS = range(len(TABS))
+OVER_TIME_VIEWS = (0, 1)  # Trait views with recorded trends.
+
+# Trait views: (trait name, label, low, high, colour, unit). None bounds mean the gene limits.
+TRAIT_GROUPS = (
+    (('size', 'Size', None, None, BLUE, ''), ('muscle', 'Muscle', None, None, BLUE, ''),
+     ('senses', 'Senses', None, None, BLUE, ''), ('vision', 'Field of vision', None, None, BLUE, ''),
+     ('agility', 'Agility', None, None, BLUE, ''), ('aspect', 'Aspect', None, None, BLUE, ''),
+     ('metabolism', 'Metabolism', None, None, CREAM, ''), ('tail', 'Tail', 0, 100, MINT, '%'),
+     ('fins', 'Fins', 0, 100, MINT, '%')),
+    (('algae_digestion_pct', 'Algae digestion', 0, 100, MINT, '%'),
+     ('fruit_digestion_pct', 'Fruit digestion', 0, 100, GOLD, '%'),
+     ('fungi_digestion_pct', 'Fungi digestion', 0, 100, LILAC, '%'),
+     ('meat_digestion_mean_pct', 'Meat digestion', 0, 100, RED, '%'),
+     ('attack_mean_pct', 'Attack', 0, 100, ORANGE, '%'), ('armour_mean_pct', 'Armour', 0, 100, BLUE, '%')),
+    (('swim_mean_pct', 'Swimming', 0, 100, MINT, '%'),
+     ('water_uptake_mean_pct', 'Water oxygen uptake', 0, 100, BLUE, '%'),
+     ('thermal_optimum_C', 'Temperature optimum', -10, 40, ORANGE, ' °C'),
+     ('thermal_tolerance_C', 'Temperature tolerance', 1, 15, GOLD, ' °C'),
+     ('night_gene_mean_pct', 'Night vision', 0, 100, LILAC, '%'),
+     ('smell_gene_mean_pct', 'Smell', 0, 100, PINK, '%')))
 fill = arcade.draw_lbwh_rectangle_filled
 
 
 def clock(seconds):
     return f'{seconds//60}:{seconds%60:02}'
+
+
+def share(n, total):
+    return f'{n/total:.0%}' if total else '—'
 
 
 class ChartCache:
@@ -37,9 +81,9 @@ class ChartCache:
         self.end = 0
         self.plot = None
 
-    def samples(self, rows, rect, page, first, columns):
+    def samples(self, rows, rect, columns, peaks_wanted):
         stride = max(1, int(np.ceil(len(rows)/max(1,rect[2]-80))))
-        key = (rect, page, first, columns, stride)
+        key = (rect, columns, stride)
         if rows is not self.source or self.key != key or len(rows) < self.count:
             self.source, self.key = rows, key
             self.count = self.end = 0
@@ -48,13 +92,13 @@ class ChartCache:
             return self.visible
         self.count = len(rows)
         self.plot = None
-        if page in (4,5) and stride > 1:
+        if peaks_wanted and stride > 1:
             # Closed blocks never change until the pixel stride changes.
             indices = {0, len(rows)-1}
             for start in range(self.end, len(rows), stride):
                 stop = min(start+stride,len(rows))
                 peaks = set()
-                for col in range(first,first+columns):
+                for col in columns:
                     block = [k for k in range(start,stop) if rows[k][col] is not None]
                     if block:
                         peaks.add(min(block,key=lambda k:rows[k][col]))
@@ -70,9 +114,6 @@ class ChartCache:
             visible = rows[::stride]
             if visible[-1] is not rows[-1]:
                 visible.append(rows[-1])
-        if page == 6:
-            visible = [(t,100*n/total if total else None,light)
-                       for t,n,total,light in visible]
         self.visible = visible
         return visible
 
@@ -81,209 +122,492 @@ class Statistics:
     def __init__(self, window):
         self.win = window
         self.activity_days = 3
-        self.activity_buttons = []
         self.page = 0
+        self.views = [0]*len(TABS)  # Selected view per tab.
+        self.over_time = False      # Trait views: trend instead of distribution.
         self.open = False
-        self.offset=0
-        self.actions=[]
-        gap = min(142, (window.width-30)//11)
-        self.buttons = [(18 + gap*i, window.height-88, gap-6, 32) for i in range(11)]
-        self.picks = []
+        self.offset = 0
+        self.actions = []           # (rectangle, function), rebuilt by every draw.
         self.charts = {}
-        self.back = (window.width-145, window.height-43, 127, 30)
+        self.top = 0
+
+    # ----- input and shared drawing -----
 
     def click(self, x, y):
-        if self.page==6:
-            for rect,days in self.activity_buttons:
-                if hit(rect,x,y):
-                    self.activity_days=days
-                    return
-        if self.page==8:
-            for rect,action in self.actions:
-                if hit(rect,x,y):
-                    if action=='csv':
-                        self.win.world.survey.toggle(self.win.world)
-                    elif isinstance(action,tuple):
-                        uid=action[0]
-                        if uid in self.win.world.lineage.living:
-                            self.win.inspector.select(uid)
-                            self.win.inspector.expanded.add('Overview')
-                            self.open=False
-                    else:
-                        self.offset=max(0,self.offset+action)
-                    return
-        if self.page == 5 and self.win.world.web:
-            for rect,uid in self.picks:
-                if hit(rect,x,y) and uid in self.win.world.web.records:
-                    self.win.inspector.select(uid)
-                    self.open = False
-                    return
-        if hit(self.back, x, y):
-            self.open = False
-        for i, rect in enumerate(self.buttons):
+        for rect, action in self.actions:
             if hit(rect, x, y):
-                self.page = i
+                action()
+                return
+
+    def close(self):
+        self.open = False
+
+    def select(self, uid):
+        if uid in self.win.world.lineage.living:
+            self.win.inspector.select(uid)
+            self.win.inspector.expanded.add('Overview')
+            self.close()
 
     def text(self, key, value, x, y, color=WHITE, size=10, align='left', bold=False):
-        self.win._label(('stats', self.page, key, size, align, bold), value, x, y,
-                        size, color, bold, align)
+        self.win._label(('stats', self.page, self.views[self.page], self.over_time, key, size, align, bold),
+                        value, x, y, size, color, bold, align)
+
+    def button(self, key, label, rect, action, selected=False, colour=None, size=10):
+        fill(*rect, GRID if selected else CARD)
+        if selected:
+            fill(rect[0], rect[1], rect[2], 2, MINT)
+        self.text(key, label, rect[0]+rect[2]/2, rect[1]+rect[3]/2,
+                  colour or (MINT if selected else MUTED), size, 'center', True)
+        self.actions.append((rect, action))
+
+    def note(self, value):
+        """The one footnote line below the panels."""
+        self.text('note', value, 18, 17, MUTED, 9)
+
+    def message(self, value):
+        self.text('message', value, 18, self.top-30, MUTED, 11)
+
+    def cell(self, i, cols, levels):
+        width = (self.win.width-24)/cols
+        height = (self.top-32)/levels
+        return (18+(i%cols)*width, self.top-(1+i//cols)*height, width-12, height-12)
 
     def draw(self):
         win = self.win
         w, h, world = win.width, win.height, win.world
         history = world.history
+        self.actions = []
         self.text('title', 'STATISTICS', 18, h-28, WHITE, 16, bold=True)
         state = 'Paused' if win.paused else 'Running'
         self.text('state', f'{state}    /    {clock(history.tick//history.hz)}    /    {len(world.organisms):,} alive',
                   180, h-28, MINT)
-        fill(*self.back, GRID)
-        self.text('back', 'Back   [Tab]', w-82, h-28, WHITE, 10, 'center', True)
-        for i, (name, rect) in enumerate(zip(('Overview', 'Mean traits', 'Distributions', 'Movement', 'Predation', 'Specialisation', 'Activity', 'Brains', 'Species', 'Diagnostics', 'Habitat'), self.buttons)):
-            fill(*rect, GRID if i == self.page else CARD)
-            if i == self.page:
-                fill(rect[0], rect[1], rect[2], 2, MINT)
-            self.text(name, name, rect[0]+rect[2]/2, h-72, MINT if self.page == i else MUTED, min(10,max(7,int(rect[2]/9))), 'center', True)
+        self.button('back', 'Back   [Tab]', (w-145, h-43, 127, 30), self.close, colour=WHITE)
+        gap = min(170, (w-30)//len(TABS))
+        for i, (name, _) in enumerate(TABS):
+            self.button(('tab', i), name, (18+gap*i, h-88, gap-6, 32),
+                        lambda i=i: setattr(self, 'page', i), i == self.page)
+        views = TABS[self.page][1]
+        self.top = h-94
+        if views:
+            self.top = h-130
+            x = 18
+            for j, name in enumerate(views):
+                width = 24+7.5*len(name)
+                self.button(('view', j), name, (x, h-124, width, 27),
+                            lambda j=j: self.views.__setitem__(self.page, j), j == self.views[self.page])
+                x += width+6
+        (self.overview, self.traits_tab, self.feeding, self.habitat, self.behaviour,
+         self.species, self.diagnostics)[self.page](world)
 
-        if self.page == 10:
-            self.habitat(world)
+    def chart(self, key, rect, rows, title, columns, names, colors, fmt=',d', fit=None, cap=None,
+              peaks=False, waiting='No data yet'):
+        """columns index each row; column 0 of a row is its time in seconds.
+
+        fit zooms the y axis to the data with at least that much margin.
+        """
+        x, y, w, h = rect
+        fill(*rect, CARD)
+        self.text((key,'heading'), title, x+14, y+h-19, WHITE, 11, bold=True)
+        left, bottom, width, height = x+59, y+29, w-80, h-91
+        cache = self.charts.setdefault((self.page, self.views[self.page], key), ChartCache())
+        visible = cache.samples(rows, rect, columns, peaks)
+        end = visible[-1][0]
+        # Long legends wrap into a second line.
+        per_line = max(1, min(len(names), int((w-20)//105)))
+        for j, name in enumerate(names):
+            value = visible[-1][columns[j]]
+            txt = '—' if value is None else format(value, fmt)
+            self.text((key,'key',j), f'{name}  {txt}', x+14+(j%per_line)*(w-20)/per_line,
+                      y+h-40-15*(j//per_line), colors[j], 9)
+        height -= 15*((len(names)-1)//per_line)
+        if cache.plot is None:
+            cache.plot = self._geometry(visible, columns, left, bottom, width, height, end, fit, cap)
+        if not cache.plot:
+            self.text((key,'wait'), waiting, x+w/2, bottom+height/2, MUTED, 10, 'center')
             return
-        if self.page == 9:
-            self.diagnostics(world)
+        lo, hi, lines = cache.plot
+        for k in range(3):
+            py = bottom + height*k/2
+            arcade.draw_line(left, py, left+width, py, GRID)
+            self.text((key,'y',k), f'{lo+(hi-lo)*k/2:.4g}', left-8, py, MUTED, 9, 'right')
+            if end or k == 0:
+                self.text((key,'x',k), clock(end*k//2), left+width*k/2, y+13, MUTED, 9, 'center')
+        for j, points in enumerate(lines):
+            if len(points) > 1:
+                arcade.draw_line_strip(points, colors[j], 2)
+            if points:
+                arcade.draw_circle_filled(*points[-1], 3, colors[j])
+
+    def _geometry(self, visible, columns, left, bottom, width, height, end, fit, cap):
+        values = [row[c] for row in visible for c in columns if row[c] is not None]
+        if not values:
+            return ()
+        lo, hi = 0, max(1, max(values))
+        if fit is not None:
+            pad = max((max(values)-min(values))*.1, fit)
+            lo, hi = max(0, min(values)-pad), max(values)+pad
+        if cap is not None:
+            hi = min(cap, hi)
+        lines = [[(left+width*r[0]/max(end,1), bottom+height*(r[c]-lo)/(hi-lo))
+                  for r in visible if r[c] is not None] for c in columns]
+        return lo, hi, lines
+
+    def table(self, key, rect, title, heads, rows, picks=None):
+        """rows are (cells, colour). The first column is left aligned, the rest right aligned."""
+        x, y, w, h = rect
+        fill(*rect, CARD)
+        self.text((key,'title'), title, x+14, y+h-19, WHITE, 11, bold=True)
+        columns = len(heads)
+        step = w*.6/max(1, columns-1)
+        dy = min(28, (h-52)/max(1, len(rows)))
+        for k, (cells, colour) in enumerate([(heads, MUTED), *rows]):
+            yy = y+h-40-dy*k
+            if picks and k:
+                box = (x+5, yy-dy/2, w-10, dy-1)
+                if k % 2:
+                    fill(*box, STRIPE)
+                self.actions.append((box, lambda uid=picks[k-1]: self.select(uid)))
+            for j, value in enumerate(cells):
+                self.text((key,k,j), value, x+14 if not j else x+w-14-(columns-1-j)*step, yy,
+                          colour, 10, 'right' if j else 'left')
+
+    def histogram(self, key, rect, name, a, low, high, color, unit):
+        x, y, w, h = rect
+        fill(*rect, CARD)
+        self.text((key,'name'), name, x+13, y+h-20, WHITE, 11, bold=True)
+        if not len(a):
+            self.text((key,'empty'), 'No living organisms', x+13, y+h-48, MUTED)
             return
-        if self.page == 8:
-            self.species(world)
+        counts = np.histogram(a, bins=20, range=(low, high))[0]
+        peak = int(max(counts))
+        self.text((key,'mean'), f'Mean  {a.mean():.4g}{unit}', x+13, y+h-42, color, 10)
+        self.text((key,'peak'), f'Peak  {peak}', x+w-13, y+h-42, MUTED, 9, 'right')
+        step = (w-26)/len(counts)
+        arcade.draw_line(x+13, y+31, x+w-13, y+31, GRID)
+        for k, count in enumerate(counts):
+            if count:
+                fill(x+13+k*step, y+31, step-1, (h-90)*int(count)/peak, color)
+        self.text((key,'low'), f'{low:g}{unit}', x+13, y+15, MUTED, 9)
+        self.text((key,'high'), f'{high:g}{unit}', x+w-13, y+15, MUTED, 9, 'right')
+
+    def counts(self, key, rect, title, values, low, high):
+        """One bar per whole number from low to high."""
+        x, y, w, h = rect
+        fill(*rect, CARD)
+        self.text((key,'title'), title, x+14, y+h-20, WHITE, 11, bold=True)
+        if not values:
+            self.text((key,'empty'), 'No living organisms', x+14, y+h-48, MUTED)
             return
-        if self.page == 7:
-            self.brains(world)
-            return
-        if self.page == 6:
-            self.activity(world)
-            return
-        if self.page == 5:
-            self.specialisation(world)
-            return
-        if self.page == 4:
-            self.predation(world)
-            return
-        if self.page == 3:
-            self.movement(world)
-            return
-        if self.page == 2:
-            self.distributions(world)
-            return
+        bins = np.bincount(values, minlength=high+1)[low:high+1]
+        step = (w-28)/len(bins)
+        peak = int(bins.max())
+        interval = max(1, int(np.ceil(28/step)))
+        self.text((key,'summary'), f'Mean {np.mean(values):.2f}     Range {min(values)}–{max(values)}     Peak {peak}',
+                  x+14, y+h-40, MINT, 10)
+        for j, count in enumerate(bins):
+            cx = x+14+(j+.5)*step
+            if count:
+                fill(cx-max(1, step*.78)/2, y+30, max(1, step*.78), (h-88)*int(count)/peak, MINT)
+            if j % interval == 0:
+                self.text((key,'bin',j), str(low+j), cx, y+15, MUTED, 9, 'center')
+
+    # ----- Overview -----
+
+    def overview(self, world):
+        history = world.history
         rows = history.rows
-        if self.page == 0 and not world.organisms and rows[-1][1]:
+        if not world.organisms and rows[-1][ALIVE]:
             # Display the final partial interval without changing checkpoint history.
             if getattr(self,'final_history',None) is not history:
-                self.final_history=history
-                mean=history.life_ticks/(history.hz*history.deaths) if history.deaths else None
-                self.final_rows=rows+[(history.tick//history.hz,0,len(world.food),*([None]*7),mean)]
-            rows=self.final_rows
-        if self.page == 0:
-            charts = [
-                ('Population & food', 1, ('Alive', 'Food'), COLORS),
-                ('Events per minute', 3, ('Births', 'Deaths'), (BLUE, RED)),
-                ('Meals per minute', 5, FOOD, ALL_FOODS),
-                ('Mean age at death (s)   /   last 60 s needs 5 deaths', 9, ('Last 60 s', 'Since start'), (GOLD, LILAC))]
-            ready = [o for o in world.organisms if eligible(world,o)]
-            willing = sum(world.mating.willing(o) for o in ready)
-            undecided = sum(o.willingness is None for o in ready)
-            note = (f'Paired births {world.mating.births:,}    /    Eligible {len(ready)}: {willing} willing, {undecided} undecided'
-                    f'    /    Blocked checks {world.mating.blocked:,}    /    Rates over 60 s. A meal is one item or carcass.')
-        else:
-            charts = []
-            if world.genetics:
-                charts.append(('Physical traits   /   tail and fins range from 0 to 1', 11, GENES, COLORS + ((255,156,77),(158,230,100),(240,151,226),(251,239,153))))
-            first = 11 + len(GENES) if world.genetics else 11
-            if world.diet:
-                charts.append(('Inherited digestion   /   efficiency (%)', first,
-                               FOOD if world.web else DIET, ALL_FOODS if world.web else FOODS))
-            elif world.web:
-                charts.append(('Inherited meat digestion   /   efficiency (%)', first, ('Meat',), (RED,)))
-            note = 'Each point averages the living population.'
-        if not charts:
-            self.text('empty', 'Genetics and digestion are disabled.', 18, h-120)
+                self.final_history = history
+                mean = history.life_ticks/(history.hz*history.deaths) if history.deaths else None
+                self.final_rows = rows+[(history.tick//history.hz,0,len(world.food),*([None]*7),mean)]
+            rows = self.final_rows
+        self.chart('population', self.cell(0,2,2), rows, 'Population & food', (ALIVE, FOOD_COUNT),
+                   ('Alive', 'Food items'), (MINT, BLUE))
+        self.chart('events', self.cell(1,2,2), rows, 'Births & deaths per minute', (BIRTHS, DEATHS),
+                   ('Births', 'Deaths'), (BLUE, RED), waiting='First rate at 1:00')
+        diag = world.survey.diag
+        total = diag.total
+        seconds, recent = diag.recent(world)
+        causes = (('Killed', 'killed'), ('Starved', 'energy_empty'), ('Suffocated', 'oxygen_empty'),
+                  ('Starved and suffocated', 'both_empty'))
+        deaths, ever = recent['diagnostic_deaths'], total['diagnostic_deaths']
+        self.table('causes', self.cell(3,3,2), 'Causes of death', ('Cause', 'Recent', 'All', 'Share'),
+                   [((label, f'{recent[k]:,}', f'{total[k]:,}', share(total[k], ever)), WHITE) for label, k in causes]
+                   + [(('Total', f'{deaths:,}', f'{ever:,}', ''), MINT)])
+        gained, all_gained = sum(recent[k] for k in GAINS), sum(total[k] for k in GAINS)
+        self.table('energy', self.cell(4,3,2), 'Energy eaten by source', ('Source', 'Recent', 'Share', 'All share'),
+                   [((label, f'{recent[k]:,.0f}', share(recent[k], gained), share(total[k], all_gained)), colour)
+                    for label, k, colour in zip(FOOD, GAINS, ALL_FOODS)]
+                   + [(('Total', f'{gained:,.0f}', '', ''), WHITE)])
+        self.chart('age', self.cell(5,3,2), rows, 'Mean age at death (s)', (AGE_RECENT, AGE_ALL),
+                   ('Last 60 s', 'Since start'), (GOLD, LILAC), fmt='.1f', waiting='Waiting for first death')
+        self.note(f'Recent: last {seconds:.0f} simulated seconds. All: since tracking began at {clock(diag.start//history.hz)}. '
+                  'Recent age at death needs 5 deaths.')
+
+    # ----- Traits -----
+
+    def traits_tab(self, world):
+        view = self.views[TRAIT_TAB]
+        if view == 3:
+            self.brains(world)
             return
-        if w >= 1100:
-            self.text('sample', 'Sampled every 5 simulated seconds     /     Time in min:sec', w-165, h-28, MUTED, 10, 'right')
-        self.text('note', note, 18, 17, MUTED, 9)
-        for i, chart in enumerate(charts):
-            self.chart(i, self.cell(i, 2 if self.page == 0 else 1, 2), rows, *chart)
+        if view in OVER_TIME_VIEWS:
+            x = self.win.width-246
+            for j, label in enumerate(('Distribution', 'Over time')):
+                self.button(('time', j), label, (x+j*117, self.win.height-124, 111, 27),
+                            lambda j=j: setattr(self, 'over_time', bool(j)), self.over_time == bool(j))
+            if self.over_time:
+                (self.body_trends if view == 0 else self.diet_trends)(world)
+                return
+        specs = []
+        for name, label, low, high, colour, unit in TRAIT_GROUPS[view]:
+            active, value = TRAITS[name]
+            if not active(world) or (name in ('tail', 'fins') and not world.genetics.appendages):
+                continue
+            if name == 'metabolism' and not world.genetics.metabolic:
+                continue
+            if low is None:
+                low, high = world.genetics.low, world.genetics.high
+            data = np.asarray([value(world, o) for o in world.organisms], float)
+            if name in ('tail', 'fins'):
+                data *= 100
+            specs.append((name, label, data, low, high, colour, unit))
+        if not specs:
+            self.message('These traits are switched off in this world.')
+            return
+        cols = 5 if len(specs) > 6 else 3
+        for i, (name, label, data, low, high, colour, unit) in enumerate(specs):
+            self.histogram(name, self.cell(i, cols, 2), label, data, low, high, colour, unit)
+        self.note('Inherited values of the living. Bar height = creature count; each chart has its own scale.'
+                  + ('   Trends for these traits are not recorded yet.' if view == 2 else ''))
+
+    def body_trends(self, world):
+        if not world.genetics:
+            self.message('Body genetics is switched off in this world.')
+            return
+        rows = world.history.rows
+        limbs = world.genetics.appendages
+        multipliers = (0, 1, 2, 3, 4, 5, 8)
+        self.chart('multipliers', self.cell(0,1,2 if limbs else 1), rows, 'Body multipliers (1 = base), population mean',
+                   tuple(TRAIT_BASE+i for i in multipliers), tuple(GENES[i] for i in multipliers),
+                   (MINT, BLUE, RED, GOLD, LILAC, ORANGE, CREAM), fmt='.3f', fit=.01)
+        if limbs:
+            self.chart('limbs', self.cell(1,1,2), rows, 'Tail and fins (0 to 1), population mean',
+                       (TRAIT_BASE+6, TRAIT_BASE+7), ('Tail', 'Fins'), (MINT, BLUE), fmt='.3f', fit=.01, cap=1)
+        self.note('Sampled every 5 simulated seconds. Time in min:sec.')
+
+    def diet_trends(self, world):
+        first = TRAIT_BASE + (len(GENES) if world.genetics else 0)
+        names = (DIET if world.diet else ()) + (('Meat',) if world.web else ())
+        if names:
+            # Meat digestion follows the three plant columns, which exist only with diet on.
+            self.chart('digestion', self.cell(0,1,2 if world.web else 1), world.history.rows,
+                       'Digestion efficiency (%), population mean', tuple(range(first, first+len(names))), names,
+                       ALL_FOODS[-len(names):] if not world.diet else ALL_FOODS[:len(names)],
+                       fmt='.1f', fit=1, cap=100)
+        else:
+            self.message('Diet and predation are switched off in this world.')
+        if world.web:
+            self.chart('combat', self.cell(1,1,2), world.web.rows,
+                       'Attack and armour (%), population mean   /   time since predation began', (6, 7),
+                       ('Attack', 'Armour'), (ORANGE, BLUE), fmt='.1f', fit=1, cap=100)
+        self.note('Sampled every 5 simulated seconds. Time in min:sec.')
 
     def brains(self, world):
         rows = world.history.rows
-        self.chart(0, self.cell(0,1,2), rows, 'Hidden neurons over time   /   elapsed min:sec',
-                   len(rows[0])-3, ('Minimum','Mean','Maximum'), (BLUE,MINT,GOLD))
-        x,y,w,h = self.cell(1,1,2)
-        fill(x,y,w,h,CARD)
-        self.text('bars','Current population by hidden neuron count', x+14,y+h-20,WHITE,11,bold=True)
-        sizes = [len(o.brain.ids) for o in world.organisms]
-        if not sizes:
-            self.text('empty','No living organisms',x+14,y+h-48,MUTED)
-            return
-        lo,hi = world.structure.low,world.structure.high
-        counts = np.bincount(sizes,minlength=hi+1)[lo:hi+1]
-        step = (w-28)/len(counts)
-        peak = int(counts.max())
-        interval = max(1,int(np.ceil(40/step)))
-        for j,count in enumerate(counts):
-            cx = x+14+(j+.5)*step
-            if count:
-                height = (h-94)*int(count)/peak
-                width = max(1,step*.78)
-                fill(cx-width/2,y+30,width,height,MINT)
-                if step >= 40:
-                    self.text(('count',j),str(count),cx,y+42+height,WHITE,9,'center')
-            if j%interval==0:
-                self.text(('size',j),str(lo+j),cx,y+15,MUTED,9,'center')
-        self.text('summary',f'{len(sizes)} alive     Mean {np.mean(sizes):.2f}     Peak bin {peak}',
-                  x+w-14,y+h-20,MINT,10,'right')
-        self.text('note',f'Trend sampled every 5 simulated seconds.    Upkeep per hidden neuron per second   {world.structure.cost:g}',18,17,MUTED,9)
+        last = len(rows[0])
+        self.chart('neurons', self.cell(0,1,2), rows, 'Hidden neurons over time', (last-3, last-2, last-1),
+                   ('Minimum','Mean','Maximum'), (BLUE,MINT,GOLD), fmt='.1f')
+        records = world.lineage.records
+        self.counts('sizes', self.cell(2,2,2), 'Hidden neurons now', [len(o.brain.ids) for o in world.organisms],
+                    world.structure.low, world.structure.high)
+        generations = [records[o.uid].generation for o in world.organisms]
+        top = max(generations, default=0)
+        self.counts('generation', self.cell(3,2,2), 'Generation of the living', generations,
+                    min(generations, default=0), top)
+        self.note(f'Upkeep per hidden neuron per second: {world.structure.cost:g}.   Generation 0 = founders.')
 
-    def activity(self,world):
+    # ----- Feeding & Conflict -----
+
+    def feeding(self, world):
+        (self.diet_view, self.food_view, self.conflict_view)[self.views[FEEDING]](world)
+
+    def diet_view(self, world):
+        web = world.web
+        if not web:
+            self.message('Pause with Space and press P to enable predation and diet tracking.')
+            return
+        colours = (MINT,GOLD,RED,MUTED)
+        self.chart('classes', self.cell(0,1,2), web.diet_rows, 'Living population by lifetime diet',
+                   (1,2,3,4), STRATEGIES, colours)
+        records = [web.records[o.uid] for o in world.organisms]
+        energy = [sum(getattr(r,k) for r in records) for k in ('nonmeat','carrion','hunted')]
+        self.table('shares', self.cell(2,2,2), 'Where the living got their energy, lifetime',
+                   ('Source', 'Energy', 'Share'),
+                   [((label, f'{n:,.0f}', share(n, sum(energy))), colour)
+                    for label, n, colour in zip(('Plants & fungi','Scavenged','Own kills'), energy, (MINT,GOLD,RED))])
+        self.table('lives', self.cell(3,2,2), 'Completed lives by lifetime diet', ('Diet','Lives','Offspring','Mean'),
+                   [((STRATEGIES[k], f'{n:,}', f'{births:,}', f'{births/n:.2f}' if n else '—'), colours[k])
+                    for k,(n,births) in enumerate(web.completed)])
+        self.note(f'Meat share of feeding energy: herbivore under 10%, omnivore 10–90%, carnivore over 90%, unclassified '
+                  f'under {MIN_FEEDS} meals.   Lives: born since tracking began.')
+
+    def food_view(self, world):
+        web = world.web
+        names = FOOD if web else DIET
+        self.chart('meals', self.cell(0,2 if web else 1,2), world.history.rows, 'Meals per minute',
+                   tuple(range(MEALS, MEALS+len(names))), names, ALL_FOODS[:len(names)],
+                   waiting='First rate at 1:00')
+        if not web:
+            self.note('A meal is one food item. Pause and press P to enable scavenging and hunting.')
+            return
+        self.chart('meat', self.cell(1,2,2), web.rows, 'Meat energy per minute', (4,5),
+                   ('Own kills','Scavenged'), (RED,GOLD), fmt=',.0f', peaks=True,
+                   waiting='First rate after 60 simulated seconds')
+        live = [(o.uid, web.records[o.uid]) for o in world.organisms]
+        records = [r for _,r in live]
+        self.table('ways', self.cell(2,2,2), 'How the living have fed, lifetime', ('Has ever','Creatures','Share'),
+                   [((label, f'{n:,}', share(n, len(records))), WHITE)
+                    for label, n in (('Eaten plants or fungi', sum(r.nonmeat>0 for r in records)),
+                                     ('Scavenged', sum(r.carrion>0 for r in records)),
+                                     ('Eaten own kill', sum(r.hunted>0 for r in records)))])
+        leaders = sorted(live, key=lambda p:(-p[1].hunted, -p[1].carrion, p[0]))[:5]
+        self.table('leaders', self.cell(3,2,2), 'Own-kill energy leaders  /  click to inspect',
+                   ('Creature','Plants','Scavenged','Own kills'),
+                   [((f'#{uid}', f'{r.nonmeat:.0f}', f'{r.carrion:.0f}', f'{r.hunted:.0f}'), WHITE)
+                    for uid,r in leaders], picks=[uid for uid,_ in leaders])
+        self.note('A meal is one food item, or one carcass per eater.   Scavenged: any carcass the eater did not kill.   '
+                  'These behaviours overlap.')
+
+    def conflict_view(self, world):
+        web = world.web
+        if not web:
+            self.message('Pause with Space and press P to enable predation.')
+            return
+        self.chart('strikes', self.cell(0,2,2), web.rows, 'Strikes per minute', (1,), ('Strikes',), (GOLD,),
+                   peaks=True, waiting='First rate after 60 simulated seconds')
+        self.chart('kills', self.cell(1,2,2), web.rows, 'Kills per minute', (3,), ('Kills',), (RED,),
+                   peaks=True, waiting='First rate after 60 simulated seconds')
+        records = [web.records[o.uid] for o in world.organisms]
+        self.table('aggression', self.cell(2,2,2), 'Aggression of the living, lifetime', ('Has ever','Creatures','Share'),
+                   [((label, f'{n:,}', share(n, len(records))), WHITE)
+                    for label, n in (('Attacked', sum(r.strikes>0 for r in records)),
+                                     ('Killed', sum(r.kills>0 for r in records)))])
+        self.table('totals', self.cell(3,2,2), 'Since predation began', ('Measure','Count'),
+                   [(('Strikes', f'{web.strikes:,}'), WHITE), (('Kills', f'{web.kills:,}'), WHITE),
+                    (('Carcasses present now', f'{len(web.remains):,}'), WHITE)])
+        self.note('Inherited attack and armour are on the Traits tab, under Digestion & combat.')
+
+    # ----- Habitat -----
+
+    def habitat(self, world):
+        if not world.terrain:
+            self.message('Choose a terrain map to see habitat statistics.')
+            return
+        report = world.survey.habitat.report(world)
+        view = self.views[HABITAT]
+        if view == 0:
+            self.banded('swim', self.cell(0,3,1), 'Swimming allocation', report, MINT)
+            self.banded('water_uptake', self.cell(1,3,1), 'Water oxygen uptake', report, BLUE)
+            kinds = defaultdict(int)
+            for o in world.organisms:
+                kinds[adaptation(world.lineage.records[o.uid])] += 1
+            names = ('Land specialist','Land-leaning','Amphibious','Water-leaning','Water specialist',
+                     'Opposing traits','Incomplete traits')
+            self.table('kinds', self.cell(2,3,1), 'Inherited type of the living', ('Type','Creatures','Share'),
+                       [((name, f'{kinds[name]:,}', share(kinds[name], len(world.organisms))), WHITE)
+                        for name in names if name != 'Incomplete traits' or kinds[name]])
+            self.note('Genes only: what each creature is built for, not where it goes. Types match the inspector.')
+        elif view == 1:
+            self.banded('time_wet', self.cell(0,2,1), f'Share of life spent in water  ({MIN_SECONDS} s+)', report, GOLD)
+            swim = [[], []]
+            for o in world.organisms:
+                swim[int(world.terrain.in_water(o.x, o.y))].append(100*o.swim)
+            def mean(values):
+                return f'{np.mean(values):.0f}%' if values and world.mobility else '—'
+            self.table('use', self.cell(1,2,1), 'Where the living are', ('Measure','Value'),
+                       [((label, str(value)), WHITE) for label, value in (
+                           ('On land now', f"{report['dry_now']:,}"), ('In water now', f"{report['wet_now']:,}"),
+                           ('Mean swimming trait of those on land', mean(swim[0])),
+                           ('Mean swimming trait of those in water', mean(swim[1])),
+                           (f'Only ever on land ({MIN_SECONDS} s+)', f"{report['living_only_land']:,}"),
+                           (f'Only ever in water ({MIN_SECONDS} s+)', f"{report['living_only_water']:,}"),
+                           ('Observed too briefly to count', f"{report['newborn_unobserved']:,}"))])
+            self.note('Observed behaviour. Land: up to 20% of life in water. Water: 80% or more. Mixed: between.')
+        else:
+            rows = []
+            for k in BANDS:
+                n = report[k+'_lives']
+                rows.append(((k.title(), f'{n:,}', f"{report[k+'_offspring']/n:.2f}" if n else '—'), WHITE))
+            self.table('success', self.cell(0,3,1), 'Reproduction by swimming trait',
+                       ('Trait','Lives ended','Offspring/life'), rows)
+            self.table('parents', self.cell(1,3,1), 'Parent combinations, births', ('Parents','Births'),
+                       [((a.title()+' + '+b, f"{report['pair_'+a+'_'+b]:,}"), WHITE)
+                        for j,a in enumerate(BANDS) for b in BANDS[j:]])
+            self.table('oxygen', self.cell(2,3,1), 'Oxygen deaths', ('Where','Deaths'),
+                       [(('On land', f"{report['oxygen_land']:,}"), WHITE),
+                        (('In water', f"{report['oxygen_water']:,}"), WHITE)])
+            self.note('Trait bands: land up to 20%, water 80% or more. Offspring is the mean per completed life.')
+
+    def banded(self, key, rect, name, report, colour):
+        """Ten 10% bins from the habitat report."""
+        x, y, w, h = rect
+        fill(*rect, CARD)
+        self.text((key,'title'), name, x+14, y+h-21, WHITE, 11, bold=True)
+        data = [report[key+'_'+b] for b in BINS]
+        peak = max(data)
+        if not peak:
+            self.text((key,'empty'), 'No observations', x+14, y+h-48, MUTED)
+            return
+        self.text((key,'bands'), '   /   '.join(f"{b.title()} {report[key+'_'+b]}" for b in BANDS),
+                  x+14, y+h-44, colour, 10)
+        step = (w-28)/10
+        for j, n in enumerate(data):
+            if n:
+                size = (h-110)*n/peak
+                fill(x+14+j*step, y+34, step-3, size, colour)
+                self.text((key,'bin',j), str(n), x+13+(j+.5)*step, y+45+size, WHITE, 9, 'center')
+        for n in (0,50,100):
+            self.text((key,'axis',n), f'{n}%', x+14+(w-28)*n/100, y+16, MUTED, 10,
+                      'left' if not n else 'right' if n == 100 else 'center')
+
+    # ----- Behaviour -----
+
+    def behaviour(self, world):
+        (self.sleep_view, self.day_night, self.mating_view)[self.views[BEHAVIOUR]](world)
+
+    def sleep_view(self, world):
         rest = world.rest
-        x,y,w,h = self.cell(0,1,2)
+        if not rest:
+            self.message('Sleep tracking is off. Pause with Space and press Z to enable it.')
+            return
+        self.sleep_plot(world, rest, *self.cell(0,1,2))
+        x, y, w, h = self.cell(1,1,2)
         fill(x,y,w,h,CARD)
-        self.activity_buttons = []
-        if rest:
-            self.sleep_plot(world,rest,x,y,w,h)
-        else:
-            self.text('inactive','Sleep tracking is off. Pause with Space and press Z to enable it.',x+18,y+h-30)
-        x,y,w,h = self.cell(1,1,2)
-        split = int(w*.55)
-        fill(x,y,split-6,h,CARD)
-        fill(x+split+6,y,w-split-6,h,CARD)
-        self.text('hours','Awake by hour',x+16,y+h-22,WHITE,12,bold=True)
-        if rest:
-            total = sum(v[1] for v in rest.hours)
-            covered = sum(v[2] for v in rest.hours)
-            share = f'{covered/total:.1%}' if total else '—'
-            self.text('shelter',f'Sleep under cover   {share}',x+split-22,y+h-22,MINT,10,'right')
-            step = (split-36)/24
-            for i,(ticks,sleep,_) in enumerate(rest.hours):
-                left = x+14+step*i
-                ratio = 1.-sleep/ticks if ticks else 0
-                fill(left,y+38,step-3,h-111,GRID)
-                if ratio:
-                    fill(left,y+38,step-3,(h-111)*ratio,BLUE)
-                if step>=39 or i%2==0:
-                    self.text(('hour',i),f'{i:02}',left+step/2,y+20,MUTED,9,'center')
-                    self.text(('rate',i),f'{ratio:.0%}' if ticks else '—',left+step/2,y+h-55,WHITE,9,'center')
-        else:
-            self.text('no_hours','No sleep history',x+16,y+h-56,MUTED)
-        self.phase_table(world,x+split+6,y,w-split-6,h)
-        self.text('explain','Lower panels use all tracked time. Day means at least 50% light. Sightings are shares of awake time. Meals are per awake creature-minute, one per item or carcass.',18,17,MUTED,9)
+        self.text('hours','Awake by hour of day',x+16,y+h-22,WHITE,12,bold=True)
+        total = sum(v[1] for v in rest.hours)
+        covered = sum(v[2] for v in rest.hours)
+        self.text('shelter',f'Sleep under cover   {covered/total:.1%}' if total else 'Sleep under cover   —',
+                  x+w-16,y+h-22,MINT,10,'right')
+        step = (w-28)/24
+        for i,(ticks,sleep,_) in enumerate(rest.hours):
+            left = x+14+step*i
+            ratio = 1.-sleep/ticks if ticks else 0
+            fill(left,y+38,step-3,h-111,GRID)
+            if ratio:
+                fill(left,y+38,step-3,(h-111)*ratio,BLUE)
+            self.text(('hour',i),f'{i:02}',left+step/2,y+20,MUTED,9,'center')
+            self.text(('rate',i),f'{ratio:.0%}' if ticks else '—',left+step/2,y+h-55,WHITE,9,'center')
+        self.note('Awake by hour covers all tracked time.')
 
     def sleep_plot(self,world,rest,x,y,w,h):
+        fill(x,y,w,h,CARD)
         self.text('trend','Population asleep',x+16,y+h-23,WHITE,12,bold=True)
         for i,days in enumerate((1,3,7)):
-            rect=(x+w-290+i*93,y+h-38,87,29)
-            self.activity_buttons.append((rect,days))
-            fill(*rect,GRID if self.activity_days==days else (22,39,54))
-            if self.activity_days==days:
-                fill(rect[0],rect[1],87,2,MINT)
-            self.text(('days',i),f'{days} day'+('s' if days>1 else ''),rect[0]+43,y+h-23,
-                      MINT if days==self.activity_days else WHITE,10,'center',True)
+            self.button(('days',i), f'{days} day'+('s' if days>1 else ''), (x+w-290+i*93,y+h-38,87,29),
+                        lambda days=days: setattr(self, 'activity_days', days), self.activity_days==days)
         rows=rest.rows
         if not rows:
             return
@@ -297,12 +621,11 @@ class Statistics:
         a,b=data[0][0],data[-1][0]
         left,bottom,width,height=x+62,y+39,w-89,h-99
         latest=data[-1]
-        share=f'{latest[1]/latest[2]:.1%}' if latest[2] else '—'
-        self.text('latest',share,x+198,y+h-23,LILAC,12,bold=True)
+        share_now=f'{latest[1]/latest[2]:.1%}' if latest[2] else '—'
+        self.text('latest',share_now,x+198,y+h-23,LILAC,12,bold=True)
         self.text('legend','Gold shading shows daylight    /    Elapsed min:sec',x+284,y+h-23,GOLD,10)
         ended=sum(rest.reasons)
         if ended:
-            from simulation.rest import REASONS
             causes='    '.join(f'{name} {n/ended:.0%}' for name,n in zip(REASONS,rest.reasons) if n)
             self.text('bouts',f'Sleep bouts {ended}    Mean {rest.bout_seconds/ended:.1f} s    Ended by: {causes}',
                       x+16,y+h-46,MUTED,9)
@@ -343,235 +666,69 @@ class Statistics:
         if span<10:
             self.text('short','Day too short for 5 s samples',left+12,bottom+height/2,WHITE)
 
-    def phase_table(self,world,x,y,w,h):
-        self.text('comparison','Day and night',x+16,y+h-22,WHITE,12,bold=True)
-        if not world.survey:
-            return
-        counts=world.survey.diag.total
-        labels=('Asleep','Food or carrion seen','Creature seen','Meals from memory',
-                'Plant & fungus meals / min','Meat meals / min','Awake minutes combined')
-        step=(h-52)/len(labels)
-        font=11 if h>300 else 10
-        for i,label in enumerate(labels):
-            top=y+h-42-step*i
-            fill(x+14,top,w-28,1,GRID)
-            self.text(('metric',i),label,x+16,top-step/2,MUTED,font)
-        for phase,col,colour in [('day',x+w*.74,GOLD),('night',x+w-18,BLUE)]:
-            self.text(('phase',phase),phase.title(),col,y+h-22,colour,11,'right',True)
+    def day_night(self, world):
+        counts = world.survey.diag.total
+        minute = 60*world.ticks_per_second
+        columns = []
+        for phase in ('day','night'):
             def value(key):
                 return counts[phase+'_'+key]
-            ticks=value('animal_ticks')
-            awake=ticks-value('sleep_ticks')
-            minutes=awake/(60*world.ticks_per_second)
-            def fraction(key,enabled=True):
-                return f'{value(key)/awake:.1%}' if awake and enabled else '—'
-            cells=(f'{value("sleep_ticks")/ticks:.1%}' if ticks and world.rest else '—',
-                   fraction('food_seen_awake_ticks',world.perception.vision),
-                   fraction('creature_seen_awake_ticks',world.perception.vision and world.interactions),
-                   (f'{value("remembered_meals")/(value("food_items")+value("meat_meals")):.1%}'
-                    if value("food_items")+value("meat_meals") else '—'),
-                   f'{value("food_items")/minutes:.2f}' if awake else '—',
-                   f'{value("meat_meals")/minutes:.2f}' if awake and world.web else '—',
-                   f'{minutes:,.1f}' if ticks else '—')
-            for i,v in enumerate(cells):
-                self.text(('phase_value',phase,i),v,col,y+h-42-step*(i+.5),colour,font,'right',True)
+            ticks = value('animal_ticks')
+            awake = ticks-value('sleep_ticks')
+            def rate(key, base, enabled=True):
+                return f'{value(key)*minute/base:.2f}' if base and enabled else '—'
+            sight = world.perception.vision
+            columns.append((
+                share(value('sleep_ticks'), ticks) if world.rest else '—',
+                share(value('food_seen_awake_ticks'), awake) if sight else '—',
+                share(value('creature_seen_awake_ticks'), awake) if sight and world.interactions else '—',
+                rate('food_items', awake), rate('meat_meals', awake, bool(world.web)),
+                rate('kills', ticks, bool(world.web)), rate('deaths', ticks),
+                f'{ticks/minute:,.0f}'))
+        labels = ('Share asleep', 'Food or carrion in sight (awake)', 'Another creature in sight (awake)',
+                  'Plant and fungus meals per awake creature-minute', 'Meat meals per awake creature-minute',
+                  'Killed per creature-minute', 'Deaths per creature-minute', 'Creature-minutes observed')
+        x, y, w, h = self.cell(0,1,1)
+        self.table('phases', (x, y, min(w, 820), h), 'Day and night, all tracked time', ('Measure','Day','Night'),
+                   [((label, day, night), WHITE) for label, day, night in zip(labels, *columns)])
+        self.note('Day means at least 50% light. Kills are counted by the time of the victim\'s death.')
 
-    def specialisation(self, world):
-        self.picks.clear()
-        web = world.web
-        if not web:
-            self.text('inactive','Pause with Space and press P to enable predation.',18,self.win.height-125)
-            return
-        palette = (MINT,GOLD,RED,MUTED)
-        live = [(o.uid,web.records[o.uid]) for o in world.organisms]
-        for j,(label,attr,col) in enumerate((('Inherited attack','attack',RED),('Inherited armour','armour',BLUE),
-                                              ('Inherited meat digestion','meat',LILAC))):
-            a = np.asarray([100*getattr(r,attr) for _,r in live])
-            self.histogram(j,self.cell(j,3,3),label,a,0,100,col,'%')
-        self.chart(6,self.cell(1,1,3),web.diet_rows,'Living population by lifetime diet    /    elapsed min:sec',
-                   1,STRATEGIES,palette)
-        def panel(side, title, heads, rows):
-            rect = self.cell(6+side,3,3)
-            x,y,w,h = rect
-            fill(*rect,CARD)
-            self.text(('title',side),title,x+13,y+h-17,WHITE,10,bold=True)
-            dy = min(31,(h-51)/5)
-            for k,(parts,col,uid) in enumerate([(heads,MUTED,None),*rows]):
-                if uid is not None:
-                    box = (x+5,y+h-41-(k+.5)*dy,w-10,dy-1)
-                    if k%2:
-                        fill(*box,(21,36,51))
-                    self.picks.append((box,uid))
-                for j,part in enumerate(parts):
-                    pos = x+14 if j==0 else x+w*(1.-.23*(len(parts)-1-j))-12
-                    self.text(('table',side,k,j),part,pos,y+h-41-k*dy,col,9,'left' if j==0 else 'right')
+    def mating_view(self, world):
+        diag = world.survey.diag
+        now = diag.report(world)
+        seconds, recent = diag.recent(world)
+        hz = world.history.hz
+        ready = [o for o in world.organisms if eligible(world,o)]
+        willing = sum(world.mating.willing(o) for o in ready)
+        undecided = sum(o.willingness is None for o in ready)
+        asleep = sum(o.sleeping and not world.mating.immature(o,world.history.tick) for o in world.organisms)
+        self.table('ready', self.cell(0,2,1), 'Readiness now', ('State','Creatures'),
+                   [((label, f'{n:,}'), colour) for label, n, colour in (
+                       ('Juveniles', now['juveniles'], WHITE), ('Sleeping adults', asleep, WHITE),
+                       ('Adults below the energy threshold', now['low_energy'], WHITE),
+                       ('Adults on cooldown', now['cooldown'], WHITE), ('Eligible', len(ready), MINT),
+                       ('    Willing', willing, WHITE), ('    Declining', len(ready)-willing-undecided, WHITE),
+                       ('    Undecided', undecided, WHITE))])
+        multiple, far, blocked = (recent[k] for k in
+                                  ('multiple_willing_ticks','no_encounter_ticks','all_blocked_ticks'))
+        self.table('pairing', self.cell(1,2,1), f'Pairing, last {seconds:.0f} s', ('Situation','Seconds'),
+                   [((label, f'{n/hz:,.1f}'), WHITE) for label, n in (
+                       ('Nobody willing', recent['no_willing_ticks']), ('One willing', recent['one_willing_ticks']),
+                       ('Two or more willing', multiple), ('    no pair in range', far),
+                       ('    all pairs too different', blocked), ('    at least one pair', multiple-far-blocked))])
+        self.note(f'Paired births since the world began: {world.mating.births:,}.')
 
-        panel(0,'Completed lives by lifetime diet',('Diet','Lives','Offspring','Mean'),
-              [((STRATEGIES[k],str(n),str(births),f'{births/n:.2f}' if n else '—'),palette[k],None)
-               for k,(n,births) in enumerate(web.completed)])
-        records = [r for _,r in live]
-        panel(1,'Behaviour of the living, lifetime',('Has ever','Creatures','Share'),
-              [((label,str(n),f'{n/len(records):.0%}' if records else '—'),WHITE,None)
-               for label,n in (('Eaten plants/fungi',sum(r.nonmeat>0 for r in records)),
-                               ('Scavenged',sum(r.carrion>0 for r in records)),
-                               ('Eaten own kill',sum(r.hunted>0 for r in records)),
-                               ('Attacked',sum(r.strikes>0 for r in records)),
-                               ('Killed',sum(r.kills>0 for r in records)))])
-        leaders = sorted(live,key=lambda p:(-p[1].hunted,-p[1].carrion,p[0]))[:5]
-        panel(2,'Own-kill energy leaders  /  click',('ID','Plants','Scav.','Kills'),
-              [((f'#{uid}',f'{r.nonmeat:.0f}',f'{r.carrion:.0f}',f'{r.hunted:.0f}'),palette[r.strategy()],uid)
-               for uid,r in leaders])
-        self.text('rules',f'Diet by meat share of feeding energy: herbivore <10%, omnivore 10–90%, carnivore >90%. Unclassified: under {MIN_FEEDS} meals. Lives: born since tracking began.',18,17,MUTED,9)
-
-    def predation(self, world):
-        web = world.web
-        if not web:
-            self.text('inactive','Pause with Space and press P to enable predation.',18,self.win.height-125)
-            return
-        if self.win.width >= 1200:
-            totals = f'Total strikes {web.strikes:,}     Kills {web.kills:,}     Meat meals {web.meals:,}     Carcasses now {len(web.remains):,}'
-            self.text('totals',totals,self.win.width-165,self.win.height-28,MUTED,10,'right')
-        charts = [
-            ('Activity per minute',1,('Strikes','Meat meals'),(GOLD,LILAC)),
-            ('Lethal attacks per minute',3,('Kills',),(RED,)),
-            ('Meat energy gained per minute',4,('Own kills','Scavenged'),(RED,MINT)),
-            ('Mean inherited traits (%)',6,('Attack','Armour','Meat digestion'),(RED,BLUE,LILAC))]
-        for i,chart in enumerate(charts):
-            self.chart(i,self.cell(i,2,2),web.rows,*chart)
-        self.text('note','Time since tracking began (min:sec)    /    Samples every 5 s    /    Rates cover the last 60 s    /    Scavenged includes all meat from other sources.',
-                  18,17,MUTED,9)
-
-    def cell(self, i, cols, levels):
-        width = (self.win.width-24)/cols
-        height = (self.win.height-126)/levels
-        return (18+(i%cols)*width, self.win.height-94-(1+i//cols)*height, width-12, height-12)
-
-    def chart(self, i, rect, rows, title, first, names, colors):
-        x, y, w, h = rect
-        fill(*rect, CARD)
-        self.text((i,'heading'), title, x+14, y+h-19, WHITE, 11, bold=True)
-        left, bottom, width, height = x+59, y+29, w-80, h-91
-        cache = self.charts.setdefault((self.page,i), ChartCache())
-        visible = cache.samples(rows, rect, self.page, first, len(names))
-        end = visible[-1][0]
-        for j, name in enumerate(names):
-            value = visible[-1][first+j]
-            fmt = '.3f' if names == GENES else '.1f' if self.page or first == 9 else ',d'
-            if self.page == 5 or (self.page == 4 and first in (1,3)):
-                fmt = ',d'
-            txt = '—' if value is None else format(value, fmt)
-            self.text((i,'key',j), f'{name}  {txt}', x+14+j*(w-20)/len(names), y+h-42, colors[j], 9)
-        if cache.plot is None:
-            cache.plot = self._geometry(visible, first, names, left, bottom, width, height, end)
-        if not cache.plot:
-            msg = 'Waiting for first death' if first == 9 else 'First rate at 1:00' if not self.page else 'No living organisms'
-            if self.page == 4 and first != 6:
-                msg = 'First rate after 60 simulated seconds'
-            self.text((i,'wait'), msg, x+w/2, bottom+height/2, MUTED, 10, 'center')
-            return
-        lo, hi, lines = cache.plot
-        for k in range(3):
-            py = bottom + height*k/2
-            arcade.draw_line(left, py, left+width, py, GRID)
-            val = lo+(hi-lo)*k/2
-            self.text((i,'y',k), f'{val:.4g}', left-8, py, MUTED, 9, 'right')
-            if end or k == 0:
-                self.text((i,'x',k), clock(end*k//2), left+width*k/2, y+13, MUTED, 9, 'center')
-        for j, points in enumerate(lines):
-            if len(points) > 1:
-                arcade.draw_line_strip(points, colors[j], 2)
-            if points:
-                arcade.draw_circle_filled(*points[-1], 3, colors[j])
-
-    def _geometry(self, visible, first, names, left, bottom, width, height, end):
-        values = [v for row in visible for v in row[first:first+len(names)] if v is not None]
-        if not values:
-            return ()
-        lo, hi = 0, max(1, max(values))
-        if self.page == 1 or (self.page == 4 and first == 6):
-            pad = max((max(values)-min(values))*.1, .01 if names == GENES else 1)
-            lo, hi = max(0, min(values)-pad), max(values)+pad
-            if names in (DIET, FOOD, ('Meat',)) or self.page == 4:
-                hi = min(100, hi)
-        lines = []
-        for j in range(len(names)):
-            points = [(left+width*r[0]/max(end,1), bottom+height*(r[first+j]-lo)/(hi-lo))
-                      for r in visible if r[first+j] is not None]
-            lines.append(points)
-        return lo, hi, lines
-
-    def distributions(self, world):
-        data = traits(world)
-        if data is None:
-            msg = 'No living organisms' if not world.organisms else 'Genetics and digestion are disabled.'
-            self.text('empty', msg, 18, self.win.height-120)
-            return
-        specs = []
-        if world.genetics:
-            g = world.genetics
-            specs.extend((name, g.low, g.high, BLUE, '') for name in GENES[:6])
-            specs.extend((name, 0, 100, MINT, '%') for name in GENES[6:8])
-            specs.append((GENES[8], g.low, g.high, (251,239,153), ""))
-            data[:,6:8] *= 100
-        if world.diet:
-            specs.extend((name, 0, 100, color, '%') for name, color in zip(DIET, FOODS))
-        if world.web:
-            specs.append(('Meat', 0, 100, RED, '%'))
-            meat = [100*world.web.records[o.uid].meat for o in world.organisms]
-            data = np.column_stack((data, meat))
-        self.text('note', 'Current population   /   Bar height = organism count. Each chart has its own vertical scale.', 18, 17, MUTED, 9)
-        for i, (name, low, high, color, unit) in enumerate(specs):
-            cols = 5 if len(specs)>12 else 4 if len(specs)>9 else 3
-            self.histogram(i, self.cell(i, cols, 3), name, data[:, i], low, high, color, unit)
-
-    def movement(self, world):
-        if not world.mobility:
-            tip = ('Pause with Space and press M to enable terrain motion.'
-                   if world.terrain else 'Choose a terrain map to enable movement effects.')
-            self.text('inactive', tip, 18, self.win.height-125)
-            return
-        groups = [[], []]
-        for organism in world.organisms:
-            water = world.mobility.water[world.mobility.cell(organism)]
-            groups[int(water)].append(100 * organism.swim)
-        for i, (name, color) in enumerate((('On land', MINT), ('In water', BLUE))):
-            label = f'{name}   /   {len(groups[i])} alive'
-            self.histogram(i, self.cell(i, 2, 1), label, np.asarray(groups[i]), 0, 100, color, '%')
-        note = ('Swimming allocation by current location. 0% favours land, 50% is balanced, 100% favours water. Each chart scales independently.'
-                if world.genetics else 'Physical genetics disabled. All organisms have balanced movement.')
-        self.text('meaning', note, 18, 17, MUTED, 9)
-
-    def histogram(self, i, rect, name, a, low, high, color, unit):
-        x, y, w, h = rect
-        fill(*rect, CARD)
-        self.text((i,'name'), name, x+13, y+h-20, WHITE, 11, bold=True)
-        if not len(a):
-            self.text((i,'empty'), 'No organisms here', x+13, y+h-48, MUTED)
-            return
-        counts = np.histogram(a, bins=20, range=(low, high))[0]
-        peak = int(max(counts))
-        self.text((i,'peak'), f'Peak  {peak}', x+w-13, y+h-20, MUTED, 9, 'right')
-        self.text((i,'mean'), f'Mean  {a.mean():.4g}{unit}', x+13, y+h-42, color, 10)
-        step = (w-26)/len(counts)
-        arcade.draw_line(x+13, y+31, x+w-13, y+31, GRID)
-        for k, count in enumerate(counts):
-            if count:
-                fill(x+13+k*step, y+31, step-1, (h-90)*int(count)/peak, color)
-        self.text((i,'low'), f'{low:g}{unit}', x+13, y+15, MUTED, 9)
-        self.text((i,'high'), f'{high:g}{unit}', x+w-13, y+15, MUTED, 9, 'right')
+    # ----- Species -----
 
     def species(self,world):
         s=world.survey
         w,h=self.win.width,self.win.height
-        self.actions=[]
         def button(tag,label,x,y,width,action,colour=WHITE):
-            rect=(x,y-16,width,32)
-            fill(*rect,GRID)
-            self.text(tag,label,x+width/2,y,colour,11,'center',True)
-            self.actions.append((rect,action))
+            self.button(tag,label,(x,y-16,width,32),action,colour=colour,size=11)
 
         if world.organisms:
-            button('csv','Stop CSV' if s.path else 'Record CSV',w-167,h-119,149,'csv',GOLD if s.path else MINT)
+            button('csv','Stop CSV' if s.path else 'Record CSV',w-167,h-119,149,
+                   lambda: s.toggle(world),GOLD if s.path else MINT)
         status=s.error or ('Recording   ' if s.path else 'Saved   ')+'reports/'+s.filename if hasattr(s,'filename') else f'CSV every {s.delay//world.history.hz} simulated seconds'
         self.text('file',status,20,h-119,RED if s.error else MINT if s.path else MUTED,11)
         gap='—' if s.divergence is None else f'{s.divergence:.2f}%'
@@ -584,34 +741,46 @@ class Statistics:
             self.text(('k',j),label,x+13,h-165,MUTED,11)
             self.text(('v',j),str(value),x+13,h-196,col,17,bold=True)
 
-        limit=max(1,min(9,(h-461)//32))
+        limit=max(1,min(9,(h-490)//32))
         self.offset=min(self.offset,max(0,(len(s.rows)-1)//limit)*limit)
         bottom=h-269-limit*32
         fill(18,bottom,w-36,h-229-bottom,CARD)
-        headings=['Group','Alive','Births','Deaths','Mixed','Depth','Size','Muscle','Agility','Main diet']
-        keys=['group','alive','births','deaths','mixed_births','generations','size','muscle','agility','diet']
+        headings=['Group','Alive','Births','Deaths','Mixed','Depth','Size','Muscle','Agility','Plant/Scav/Kill %']
+        keys=['group','alive','births','deaths','mixed_births','generations','size','muscle','agility','energy']
         if w<1050:
             headings,keys=headings[:6]+headings[-1:],keys[:6]+keys[-1:]
         step=(w-72)/len(keys)
         for j,name in enumerate(headings):
             self.text(('head',j),name,32+j*step,h-249,MUTED,11,bold=True)
-        for k,r in enumerate(s.rows[self.offset:self.offset+limit]):
+        shown=s.rows[self.offset:self.offset+limit]
+        # Lifetime feeding energy of each group's living members, by source.
+        energy=defaultdict(lambda:[0.,0.,0.])
+        if world.web:
+            for o in world.organisms:
+                record=world.web.records[o.uid]
+                sums=energy[s.members[o.uid][0]]
+                for j,k in enumerate(('nonmeat','carrion','hunted')):
+                    sums[j]+=getattr(record,k)
+        for k,r in enumerate(shown):
             y=h-283-k*32
             rect=(20,y-15,w-40,30)
             if k%2==0:
                 fill(*rect,(22,38,53))
-            self.actions.append((rect,(s.picks[r['group']],)))
+            self.actions.append((rect,lambda uid=s.picks[r['group']]: self.select(uid)))
             confirmed=r['stage']=='Species'
+            total=sum(energy[r['group']])
             for j,key in enumerate(keys):
                 val=r.get(key,'—')
+                if key=='energy':
+                    val=' / '.join(f'{100*n/total:.0f}' for n in energy[r['group']]) if total else '—'
                 if j==0:
                     val=('S' if confirmed else 'C')+str(val)
                 self.text(('row',k,j),f'{val:.2f}' if isinstance(val,float) else str(val),
                           32+j*step,y,WHITE if j else MINT if confirmed else BLUE,11,bold=j==0)
         if not s.rows:
             self.text('empty','No living groups',32,h-283,MUTED,12)
-        button('prev','Previous',w-218,bottom-24,98,-limit)
-        button('next','Next',w-115,bottom-24,97,limit)
+        button('prev','Previous',w-218,bottom-24,98,lambda: setattr(self,'offset',max(0,self.offset-limit)))
+        button('next','Next',w-115,bottom-24,97,lambda: setattr(self,'offset',self.offset+limit))
         self.text('page',f'Page {1+self.offset//limit} of {max(1,(len(s.rows)+limit-1)//limit)}     Click a group to inspect a living member',20,bottom-24,MUTED,10)
         if bottom<165:
             return
@@ -651,136 +820,45 @@ class Statistics:
                         segment=[]
                 if len(segment)>1:
                     arcade.draw_line_strip(segment,colour,1)
-        self.text('explain',f'C = candidate      S = estimated species after {s.required} within-group generations      Mixed = births to parents from different groups',18,19,MUTED,10)
+        self.note(f'C = candidate    S = estimated species after {s.required} within-group generations    Mixed = parents from different groups.    '
+                  'Energy: lifetime, living members.')
+
+    # ----- Diagnostics -----
 
     def diagnostics(self,world):
-        from simulation.diagnostics import COSTS, GAINS
-        from simulation.mating import eligible
-        w,h=self.win.width,self.win.height
         d=world.survey.diag
-        t=d.total
-        secs,r=d.recent(world)
-        current=d.report(world)
-        hz=world.history.hz
-        small=h<680 or w<1200
-        size=10 if small else 12
-        self.text('since',f'Tracking from {clock(d.start//hz)}     /     Recent window {secs:.0f} s',20,h-112,MUTED,size)
-        self.text('output','CSV on' if world.survey.path else 'CSV controls on Species tab',w-20,h-112,MINT,size,'right')
-        cw=(w-60)/3
-        ch=(h-176)/2
-        def panel(i,title,rows,accent):
-            x=18+(i%3)*(cw+12)
-            y=h-133-(i//3)*(ch+12)
-            fill(x,y-ch,cw,ch,CARD)
-            fill(x,y-3,cw,3,accent)
-            step=min(41,(ch-8)/(len(rows)+1))
-            self.text((i,'title'),title,x+14,y-step*.58,accent,size,bold=True)
-            for k,(label,value) in enumerate(rows):
-                pos=y-step*(1.55+k)
-                self.text((i,k,'key'),label,x+14,pos,MUTED,size)
-                self.text((i,k,'val'),str(value),x+cw-14,pos,WHITE,size,'right',True)
-        def fmt(n):
-            return f'{n:,.1f}'
-        def pct(n,m):
-            return f'{100*n/m:.1f}%' if m else '—'
-        def pair(key):
-            return f'{r[key]:,}   /   {t[key]:,}'
-        panel(0,'Deaths  •  recent / total',[
-            ('Predation',pair('killed')),('Energy depleted',pair('energy_empty')),
-            ('Oxygen depleted',pair('oxygen_empty')),('Both depleted',pair('both_empty')),
-            ('All deaths',pair('diagnostic_deaths')),('Births',pair('diagnostic_births')),
-            ('Net change',f"{r['diagnostic_births']-r['diagnostic_deaths']:+,}   /   {t['diagnostic_births']-t['diagnostic_deaths']:+,}")],RED)
-        reserve=current['mean_reserve_pct']
-        panel(1,'Energy gained  •  recent',[
-            ('Algae',fmt(r['algae_gain'])),('Fruit',fmt(r['fruit_gain'])),
-            ('Fungi',fmt(r['fungi_gain'])),('Meat',fmt(r['meat_gain'])),
-            ('Total gained',fmt(sum(r[k] for k in GAINS))),
-            ('Reserves lost at death',fmt(r['reserve_at_death'])),
-            ('Mean reserve now',f'{reserve:.1f}%' if reserve is not None else '—')],MINT)
-        panel(2,'Energy costs  •  recent',[
-            (label,fmt(r[key])) for key,label in zip(COSTS,('Maintenance & turns','Temperature','Brain','Movement','Digestion','Pheromones','Tissue, healing & upkeep','Strikes'))]+[
-            ('Total paid',fmt(sum(r[k] for k in COSTS)-r['unpaid_cost']))],GOLD)
+        total=d.total
+        seconds,recent=d.recent(world)
+        now=d.report(world)
+        def amount(key):
+            return f'{recent[key]:,.0f}', f'{total[key]:,.0f}'
+        names=('Maintenance & turns','Temperature','Brain','Movement','Digestion','Pheromones',
+               'Tissue, healing & upkeep','Strikes')
+        paid=[sum(c[k] for k in COSTS)-c['unpaid_cost'] for c in (recent,total)]
+        self.table('costs', self.cell(0,2,2), 'Energy costs', ('Cost','Recent','All'),
+                   [((label, *amount(key)), WHITE) for label, key in zip(names, COSTS)]
+                   + [(('Total paid', f'{paid[0]:,.0f}', f'{paid[1]:,.0f}'), MINT)])
+        reserve=now['mean_reserve_pct']
+        self.table('budget', self.cell(1,2,2), 'Energy budget', ('Measure','Recent','All'),
+                   [(('Gained from food', *(f'{sum(c[k] for k in GAINS):,.0f}' for c in (recent,total))), WHITE),
+                    (('Lost in reserves at death', *amount('reserve_at_death')), WHITE),
+                    (('Passed to offspring', *amount('offspring_transfer')), WHITE),
+                    (('Mean reserve now', f'{reserve:.1f}%' if reserve is not None else '—', ''), WHITE)])
         ready=[o for o in world.organisms if eligible(world,o)]
-        willing=sum(world.mating.willing(o) for o in ready)
-        pending=sum(o.willingness is None for o in ready)
         sources={o.uid for o in ready if world.mating.willing(o)}
         weights=[world.mating.instinct_pct/100*math.prod(world.mating.override_factors(world,o))
                  for o in ready if o.uid in sources and o.mate_scent[0] and o.mate_scent[3] in sources]
-        panel(3,'Mating readiness  •  now',[
-            ('Juveniles',current['juveniles']),
-            ('Sleeping adults',sum(o.sleeping and not world.mating.immature(o,world.history.tick) for o in world.organisms)),
-            ('Below threshold',current['low_energy']),('On cooldown',current['cooldown']),
-            ('Eligible',len(ready)),('Willing',willing),('Declining',len(ready)-willing-pending),
-            ('Undecided',pending),('Eligible with scent',current['scent_now']),
-            ('Auto-steered now',len(weights)),
-            ('Mean steering weight',pct(sum(weights),len(weights)) if weights else '—')],BLUE)
-        multiple=r['multiple_willing_ticks']
-        far=r['no_encounter_ticks']
-        blocked=r['all_blocked_ticks']
-        panel(4,'Pairing  •  recent seconds',[
-            ('None willing',fmt(r['no_willing_ticks']/hz)),('One willing',fmt(r['one_willing_ticks']/hz)),
-            ('Two or more willing',fmt(multiple/hz)),('    No pair in range',fmt(far/hz)),
-            ('    All pairs blocked',fmt(blocked/hz)),('    Successful pairing',fmt((multiple-far-blocked)/hz))],LILAC)
-        rows=[]
-        for phase in ('day','night'):
-            n=r[phase+'_animal_ticks']
-            rows.append((phase.title()+' asleep',pct(r[phase+'_sleep_ticks'],n)))
-            for key,label in [('food_items','Plant/fungus'),('meat_meals','Meat meals'),('deaths','Deaths')]:
-                rows.append(('    '+label,fmt(r[phase+'_'+key]*60*hz/n) if n else '—'))
-        panel(5,'Activity  •  recent',rows,MINT)
-        self.text('note','Activity rates per creature per minute. Pairing uses eligible creatures only. Recent totals freeze at extinction.',18,16,MUTED,10)
-
-    def habitat(self,world):
-        from simulation.habitat_report import BANDS,BINS
-        report=world.survey.habitat.report(world)
-        h=self.win.height
-        font=12 if h>=800 and self.win.width>=1300 else 10
-        for i,(name,key,colour) in enumerate(zip(
-                ('Swimming allocation','Water oxygen uptake','Lifetime in water'),
-                ('swim','water_uptake','time_wet'),(MINT,BLUE,GOLD))):
-            if key=='time_wet':
-                name+=f'  ({MIN_SECONDS} s+)'
-            rect=self.cell(i,3,2)
-            x,y,w,height=rect
-            fill(*rect,CARD)
-            self.text((i,'title'),name,x+14,y+height-21,WHITE,font,bold=True)
-            data=[report[key+'_'+b] for b in BINS]
-            peak=max(data)
-            if not peak:
-                self.text((i,'empty'),'No observations',x+14,y+height-50,MUTED,font)
-                continue
-            desc='   /   '.join(f"{b.title()} {report[key+'_'+b]}" for b in BANDS)
-            self.text((i,'desc'),desc,x+14,y+height-48,colour,font)
-            step=(w-28)/10
-            for j,n in enumerate(data):
-                if n:
-                    size=(height-110)*n/peak
-                    fill(x+14+j*step,y+34,step-3,size,colour)
-                    self.text((i,'bin',j),str(n),x+13+(j+.5)*step,y+45+size,WHITE,9,'center')
-            for n in (0,50,100):
-                self.text((i,'axis',n),str(n)+'%',x+14+(w-28)*n/100,y+16,MUTED,10,
-                          'left' if not n else 'right' if n==100 else 'center')
-        def panel(i,name,rows):
-            rect=self.cell(i,3,2)
-            x,y,w,height=rect
-            fill(*rect,CARD)
-            self.text((i,'title'),name,x+14,y+height-22,MINT,font,bold=True)
-            dy=min(46,(height-48)/len(rows))
-            for j,(label,value) in enumerate(rows):
-                yy=y+height-43-dy*(j+.5)
-                self.text((i,j,'l'),label,x+14,yy,MUTED,font)
-                self.text((i,j,'r'),str(value),x+w-14,yy,WHITE,font,'right',True)
-        rows=[]
-        for k in BANDS:
-            n=report[k+'_lives']
-            avg=f"{report[k+'_offspring']/n:.2f}" if n else '—'
-            rows.extend([(k.title()+' lives ended',n),('    Offspring per life',avg)])
-        panel(3,'Reproduction by swimming trait',rows)
-        panel(4,'Parent combinations',[(a.title()+' + '+b,report['pair_'+a+'_'+b])
-                for j,a in enumerate(BANDS) for b in BANDS[j:]])
-        panel(5,'Habitat and respiration',[
-            ('On land now',report['dry_now']),('In water now',report['wet_now']),
-            (f'Only land ({MIN_SECONDS} s+)',report['living_only_land']),(f'Only water ({MIN_SECONDS} s+)',report['living_only_water']),
-            ('Matched specialists',report['matched_traits']),('Opposing traits',report['opposed_traits']),
-            ('Oxygen deaths on land',report['oxygen_land']),('Oxygen deaths in water',report['oxygen_water'])])
-        self.text('habitat_note','Land ≤ 20%     Mixed 20–80%     Water ≥ 80%     •     Each chart scales independently. Lifetime in water needs 30 s of observation.',18,17,MUTED,10)
+        def remembered(phase):
+            return share(total[phase+'_remembered_meals'], total[phase+'_food_items']+total[phase+'_meat_meals'])
+        self.table('signals', self.cell(2,2,2), 'Mate scent and memory', ('Measure','Value'),
+                   [((label, value), WHITE) for label, value in (
+                       ('Eligible creatures detecting scent', f"{now['scent_now']:,}"),
+                       ('Steered toward a mate now', f'{len(weights):,}'),
+                       ('Mean steering weight', f'{sum(weights)/len(weights):.1%}' if weights else '—'),
+                       ('Day meals from memory', remembered('day')),
+                       ('Night meals from memory', remembered('night')))])
+        hits=[f'{c["strike_hits"]:,}' for c in (recent,total)]
+        self.table('strikes', self.cell(3,2,2), 'Strike outcomes', ('Measure','Recent','All'),
+                   [(('Hits', *hits), WHITE), (('Strikes on sleepers', *amount('strikes_on_sleepers')), WHITE)])
+        self.note(f'Recent: last {seconds:.0f} simulated seconds. All: since tracking began at {clock(d.start//world.history.hz)}. '
+                  f'Totals freeze at extinction.   {"CSV on" if world.survey.path else "CSV controls on the Species tab"}.')
