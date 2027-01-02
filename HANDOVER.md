@@ -1,7 +1,8 @@
 ﻿# Handover Log
 
 ## Current Focus
-- **Reporting and experiment redesign (all three stages): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below). Organism snapshot redesign not started
+- **Organism snapshots (last planned 1.0 feature): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
+- **Reporting and experiment redesign (all three stages): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below). Organism snapshots: see above
 - **Oxygen and navigation investigation complete: no defect found** (2027-01-02), committed locally, not pushed. Ubuntu crash fix committed separately. Next: user review
 - **Window and display management: implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
 - **Settings stage 4 (more live settings, cycle lengths, change history): implemented, tested and committed locally, not pushed** (2027-01-02). Next: user review (section below)
@@ -14,6 +15,15 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Organism snapshots (2027-01-02, committed, not pushed; awaiting review)
+
+- **Use:** inspector > Save snapshot (living creatures). Details: docs/REPORTING.md, "Organism snapshots"
+- **Code:** `reporting/organism.py` (capture, description, HTML), `graphics/portrait.py`, `graphics/snapshot_dialog.py`; `graphics/visuals.py` art functions take a `detail` factor (world artwork byte-identical)
+- **No simulation, settings or save format change**
+- **Checks:** `audit_scripts/snapshot_tests.py [DIR]` (112 pass; values, edge cases, files, unobserved against observed world identical incl. random streams, inspector at 1200x720 to 1900x990). Reporting, 5A, 5C and window tests pass. No benchmark (nothing runs per tick)
+- **Examples:** `reports/examples/snapshots/` (ignored by Git; factory settings, 10 simulated min)
+- **Limits:** no per-type plant energy or death/behaviour history is recorded per creature; portrait art rounds tail, fins, jaws, armour and senses to the world's steps; printing checked only as a page count (6 pages); not run on Ubuntu
 
 ## Reporting and experiment redesign (2027-01-02, committed, not pushed; awaiting review)
 

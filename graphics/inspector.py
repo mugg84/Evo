@@ -13,6 +13,15 @@ def duration(ticks, hz):
     return f"{seconds//60}:{seconds%60:02}"
 
 
+def mating_status(world, o, tick):
+    left = max(0,o.ready_tick-tick)/world.ticks_per_second
+    threshold = o.body.threshold if o.body else world.reproduction_threshold
+    return ('Juvenile' if world.mating.immature(o,tick) else f'{left:.1f}s cooldown' if left else
+            'Sleeping' if o.sleeping else 'Low energy' if o.energy<threshold else
+            'Pending' if o.willingness is None else
+            'Willing' if world.mating.willing(o) else 'Declining')
+
+
 def adaptation(life):
     swim,uptake=life.swim,life.aquatic
     if swim is None or uptake is None:
@@ -73,6 +82,8 @@ class Inspector:
     def click(self, x, y):
         for rect, action in self.controls:
             if hit(rect, x, y):
+                if action == 'snapshot':
+                    return action
                 if isinstance(action, str) and action != 'follow':
                     self.expanded.symmetric_difference_update({action})
                     self.controls.clear()
@@ -374,14 +385,9 @@ class Inspector:
             if life.second_parent:
                 yield 'Parent B', f'#{life.second_parent}', life.second_parent
             if o:
-                left = max(0,o.ready_tick-tick)/hz
                 threshold = o.body.threshold if o.body else world.reproduction_threshold
                 young = world.mating.immature(o,tick)
-                status = ('Juvenile' if young else f'{left:.1f}s cooldown' if left else 'Sleeping' if o.sleeping else
-                          'Low energy' if o.energy<threshold else
-                          'Pending' if o.willingness is None else
-                          'Willing' if world.mating.willing(o) else 'Declining')
-                yield 'Mating',status
+                yield 'Mating', mating_status(world, o, tick)
                 if young:
                     remaining = world.mating.maturity_ticks - (tick-o.born_tick)
                     yield 'Mature in',f'{remaining/hz:.2f} s'
@@ -528,14 +534,20 @@ class Inspector:
             label(('btn',i), text, rect[0]+49, y-31, WHITE if action else DIM, False, 'center')
             if action:
                 self.controls.append((rect, action))
+        rect = (x, y-82, width, 28)
+        fill(*rect, THEME['card_border'] if alive else THEME['card_bg'])
+        label('snapshot', 'Save snapshot' if alive else 'Snapshot: living only', x+width/2, y-68,
+              MINT if alive else DIM, alive, 'center')
+        if alive:
+            self.controls.append((rect, 'snapshot'))
         rows = list(self.visible_rows(win.world, getattr(win, "vision_cells", None)))
         # Rows and the scroll hint stay above the sidebar's buttons.
-        slots = max(1, int((y-92-win.FOOTER_TOP+18)//23))
+        slots = max(1, int((y-124-win.FOOTER_TOP+18)//23))
         self.limit = max(0, len(rows)-slots)
         self.offset = min(self.limit, self.offset)
         for i, row in enumerate(rows[self.offset:self.offset+slots]):
             name, value = row[:2]
-            cy = y-66-i*23
+            cy = y-98-i*23
             if value == '':
                 indent = 12 if len(row) == 3 else 0
                 rect = (x+indent, cy-11, width-indent, 22)

@@ -606,9 +606,27 @@ def generate_organism_frames(
     return frames
 
 
-def sensor_image(length_bin: int, angle_bin: int) -> Image.Image:
+def _local_grid(detail):
+    """Pixel centres of a 96x48 body, optionally sampled `detail` times finer."""
+    y, x = (np.mgrid[:48*detail, :96*detail].astype(np.float32) - (detail-1)/2) / detail
+    return y.astype(np.float32), x.astype(np.float32)
+
+
+def limb_levels(tail, fins):
+    return round(tail*6), round(fins*6)
+
+
+def sensor_levels(senses, degrees):
+    return max(0,min(12,round(8*(senses-.5)))), max(0,min(12,round(degrees/30)))
+
+
+def mouth_levels(attack, meat):
+    return round(attack*10), round(meat*10)
+
+
+def sensor_image(length_bin: int, angle_bin: int, detail: int = 1) -> Image.Image:
     """Paired sensory stalks in body coordinates. The spread is symbolic."""
-    y,x = np.mgrid[:48,:96].astype(np.float32)
+    y,x = _local_grid(detail)
     y = np.abs(y-23.5)
     length = 3.5 + .81*length_bin
     theta = np.deg2rad(22. + 8.*angle_bin)
@@ -616,7 +634,7 @@ def sensor_image(length_bin: int, angle_bin: int) -> Image.Image:
     d,t = _seg_dist(x,y,59.,7.,tx,ty)
     r = np.hypot(x-tx,y-ty)
     radius = 1.65+.07*length_bin
-    rgba = np.zeros((48,96,4),np.uint8)
+    rgba = np.zeros((*x.shape,4),np.uint8)
     rgba[:,:,:3] = (174,139,249)
     rgba[:,:,3] = 235*np.maximum(np.clip(1.48-.35*t-d,0.,1.),
                                   np.clip(radius+.5-r,0.,1.))
@@ -625,11 +643,11 @@ def sensor_image(length_bin: int, angle_bin: int) -> Image.Image:
     return Image.fromarray(rgba)
 
 
-def mouth_image(jaw_level: int, palp_level: int) -> Image.Image:
+def mouth_image(jaw_level: int, palp_level: int, detail: int = 1) -> Image.Image:
     """Body-local ivory mandibles and inner cyan feeding palps, facing right."""
-    y, x = np.mgrid[:48, :96].astype(np.float32)
+    y, x = _local_grid(detail)
     y = np.abs(y-23.5)
-    rgba = np.zeros((48,96,4),np.uint8)
+    rgba = np.zeros((*x.shape,4),np.uint8)
     jaw, palp = jaw_level/10., palp_level/10.
     if palp:
         d,t = _seg_dist(x,y,66.,1.4,68.+12.*palp,1.3+1.4*palp)
@@ -652,10 +670,10 @@ def mouth_image(jaw_level: int, palp_level: int) -> Image.Image:
     return Image.fromarray(rgba)
 
 
-def armour_image(level: int) -> Image.Image:
+def armour_image(level: int, detail: int = 1) -> Image.Image:
     """Segmented side plates, in the same local coordinates as a 96x48 body."""
-    y, x = np.mgrid[:48, :96].astype(np.float32)
-    image = np.zeros((48,96,4), dtype=np.uint8)
+    y, x = _local_grid(detail)
+    image = np.zeros((*x.shape,4), dtype=np.uint8)
     if not level:
         return Image.fromarray(image)
     coverage = level / 10
@@ -974,7 +992,7 @@ class AssetLibrary:
     def locomotion_frames(self, shape, tail, fins):
         # Quantise only the artwork. All movement calculations remain continuous.
         shape = "herbivore" if shape == "ciliate" else shape
-        key = (shape, round(tail*6), round(fins*6))
+        key = (shape, *limb_levels(tail, fins))
         if key not in self._organism_frames:
             images = generate_organism_frames(shape, tail=key[1]/6, fins=key[2]/6)
             self._organism_frames[key] = [self._arcade.Texture(img, name=f"limbs_{key}_{i}")
@@ -983,13 +1001,13 @@ class AssetLibrary:
 
     def sensor_texture(self, senses, degrees):
         # Quantise only the artwork. Keep the simulation traits at full precision.
-        key = (max(0,min(12,round(8*(senses-.5)))), max(0,min(12,round(degrees/30))))
+        key = sensor_levels(senses, degrees)
         if key not in self._sensors:
             self._sensors[key] = self._arcade.Texture(sensor_image(*key), name=f"sensors_{key}")
         return self._sensors[key]
 
     def mouth_texture(self, attack, meat):
-        key = (round(attack*10), round(meat*10))
+        key = mouth_levels(attack, meat)
         if key not in self._mouths:
             self._mouths[key] = self._arcade.Texture(mouth_image(*key), name=f"mouth_{key}")
         return self._mouths[key]

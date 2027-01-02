@@ -21,6 +21,21 @@ under `snapshots/<name>/`.
 - With an experiment: `experiments/<name>/`
 - Without: `reports/Run <date> <time> seed <n> <id>/`, one folder per world
 
+## Organism snapshots
+
+Click a creature, then **Save snapshot** in the inspector: one self-contained HTML profile of it at that moment
+(portrait, traits against the living population, condition, diet, habitat, combat, sleep, lineage, brain and senses,
+and a rule-based description). Living creatures only. The creature is captured when you click; the dialog then takes
+an optional custom name and file name (default `organism-<id>_t<h-mm-ss>`). The simulation waits while it is open.
+
+Files go to `snapshots/` in the experiment folder, or in the world's `reports/Run .../` folder, and are never
+overwritten.
+
+- "Higher than N%" counts the other creatures alive at that moment. It says nothing about fitness
+- Energy is recorded for plants and fungi together, not for each; item counts are per type
+- The description makes trait comparisons only with 10 or more others, habitat claims after 30 s and warns under 60 s
+- The portrait is the world artwork at higher resolution, first animation frame
+
 ## Experiments
 
 Optional. Create one before starting a simulation or during one, with an optional description and hypothesis.

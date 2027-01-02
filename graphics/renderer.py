@@ -2,6 +2,7 @@
 from collections.abc import Callable
 import math
 from time import perf_counter
+import traceback
 
 import arcade
 import numpy as np
@@ -367,6 +368,17 @@ class EvolutionWindow(arcade.Window):
         if name == "help":
             self.toggle_help()
 
+    def open_snapshot(self):
+        """Capture the inspected creature now; the dialog then only names the file."""
+        from graphics.snapshot_dialog import SnapshotDialog
+        self._panning = False
+        self._arrows.clear()
+        try:
+            self.browser = SnapshotDialog(self, self.inspector.uid)
+        except Exception as exc:  # A report problem never stops the simulation.
+            traceback.print_exc()
+            self.notify(f"Snapshot failed. {type(exc).__name__}: {str(exc)[:60]}")
+
     def save_world(self, title=None, automatic=False):
         return checkpoint.save(self.world, self.run_config, self.speed, title=title,
                                automatic=automatic, directory=self.save_directory())
@@ -446,8 +458,8 @@ class EvolutionWindow(arcade.Window):
                     self.footer_click(name)
                     return
             if not self.camera_ctrl.is_in_world_view(x, y):
-                if self.inspector.uid:
-                    self.inspector.click(x, y)
+                if self.inspector.uid and self.inspector.click(x, y) == 'snapshot':
+                    self.open_snapshot()
                 return
             if self.camera_ctrl.is_on_world(x, y):
                 self.inspector.pick(self, x, y)
