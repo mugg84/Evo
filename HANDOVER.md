@@ -9,6 +9,27 @@
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
 
+## CPU performance session 1: investigation and music file fix (2027-01-02, branch `cpu-optimisation`, uncommitted)
+
+### Music file (done)
+- `graphics/background.ogg` held an embedded 1000x1000 PNG, which pyglet's FFmpeg decoder reads as video (Ubuntu). Removed with `ffmpeg -map 0:a:0 -c:a copy`; 3,120,013 to 1,635,035 bytes. Original is in `f15a002`
+- Audio packets and decoded samples are identical (MD5). On Windows it loads, loops and answers the controls (volume 0, not listened to)
+- FFmpeg is not installed here: a temporary copy from the `imageio-ffmpeg` package was used, in the session scratchpad. No Python code changed
+
+### Investigation (nothing implemented; awaiting review)
+Short single runs, may be disturbed by the other session. Not benchmarks.
+- **Drawing:** pyglet's OpenGL error check (`debug_gl`, on by default) is about half of frame time. Hidden window, 375 creatures, RTX 3090: 10.8 ms/frame on, 3.5 ms off (all asleep: 30.9 / 6.8)
+- **Simulation:** 3.2 ms/tick (300 fresh), 4.6 ms (430, all adult). Flat profile; `Recognition.record` is the largest single routine (about 12%). Memory churn 1.3-1.8 MB per tick, gen0 GC under 0.4 ms, full GC 8.7 ms: not a target
+- **Music stutter (Windows):** pyglet's XAudio2 driver enters Python 100 times a second on the audio thread (unimplemented per-pass callbacks become Python stubs). Long GIL-holding calls delayed it to 36 ms (period 10 ms); plain stepping did not (max 10.7 ms). Stutter itself not reproduced
+- **Loop seam:** the track is 32.8 s and restarts through the main thread (code reading; gap not measured)
+- DirectSound driver loads, plays and loops here, and has no Python callbacks
+
+### Proposed order
+1. `pyglet.options['debug_gl'] = False` before arcade is imported (`main.py`)
+2. Music: DirectSound on Windows; then a gapless loop if the seam is audible
+3. Batch sleep rings, carcasses and sidebar rectangles (smaller gain after 1)
+4. Speed up `Recognition.record`, then per-creature loops, each with a bit-identical check against `f15a002`
+
 ## Session 5C: corrections, report automation and validation (2027-01-01, committed)
 
 ### Changes
