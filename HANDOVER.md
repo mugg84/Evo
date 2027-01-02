@@ -9,6 +9,20 @@
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
 
+## CPU performance session 3: simulation (2027-01-02, branch `cpu-optimisation`, committed)
+
+Rendering and audio work accepted and stopped. Behaviour unchanged: bit-identical to `9999811`.
+
+- **Regression check:** `audit_scripts/perf_regress.py BASE_DIR` (`git archive 9999811 | tar -x -C BASE_DIR`). Six scenarios (young, breeding with recording, inspector and reload, NumPy fallback, features off, small, crowded); hashes sensory inputs every tick and the whole state every 100 ticks. About 2 minutes. An intended behaviour change needs a new baseline
+- **Changes:** `Recognition.record` enters sightings in bulk; contact separation as arrays; vibration drops far pairs on squared distance and reuses velocity columns; two predation loops avoid NumPy scalar indexing
+- **Function times, 725 creatures (ms/tick):** record 0.52 to 0.37, separate 0.30 to 0.14, vibration 0.59 to 0.45, resolve 0.36 to 0.32
+- **Whole tick** (median of 3 alternating 300-tick runs, not a sustained benchmark): 300 young 3.23 to 3.08; 585-725 breeding 8.92 to 8.67; 725-749 8.98 to 8.66 (3-5%)
+- `session1_tests.py` (41), `session2_tests.py` (115), `session3b_tests.py` (122), `session3c_tests.py` without a baseline (24) pass
+- **Left alone:** per-creature state loops in `_advance` (0.34 ms together), column reads, `Mating.pairs` (0.25 ms)
+- **Largest remaining:** neighbour observation 1.8 ms, brain decisions 1.1 ms, mate steering and scent 0.65 ms. Further gains likely need compiled kernels or changed float operation order; not recommended now
+- Earlier estimates of 5% (recognition) and 5-10% (loops) were too high: together the changes give 3-5%
+- Pending: sustained benchmark (`session5c_bench.py`) once Evolution 2.0 is not benchmarking
+
 ## CPU performance session 2: drawing (2027-01-02, branch `cpu-optimisation`)
 
 Approved items only. No simulation code changed. The DirectSound, gapless-loop and stutter work is **dropped** (user decision: music works on Ubuntu on the same laptop; Windows overhead is the likely explanation; no demonstrated audio bug).
