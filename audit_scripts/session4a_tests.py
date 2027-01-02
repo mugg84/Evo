@@ -439,20 +439,19 @@ def settings_and_presets():
             ok = True
         check(f'settings page rejects {k} {v}', ok)
     ui.defaults_action('Restore factory settings')
-    check('factory reset restores', [ui.values[at(s, k)] for s, k, _ in new] == ['1200', '800', '250', '0', '90', '0'])
+    check('factory reset restores', [ui.values[at(s, k)] for s, k, _ in new] == ['1400', '1000', '250.0', '0.0', '90.0', '0'])
     with tempfile.TemporaryDirectory() as folder:
         path = presets.save(draft, Path(folder)/'preset.toml')
         values = presets.load(path, BASE, FIELDS)
         check('preset with another world size imports', all(float(values[at(s, k)]) == float(v) for s, k, v in new))
-        original = configuration.CONFIG
-        configuration.CONFIG = Path(folder)/'config.toml'
-        configuration.CONFIG.write_bytes(original.read_bytes())
+        original = configuration.PERSONAL
+        configuration.PERSONAL = Path(folder)/'personal_defaults.toml'
         try:
-            configuration.save_defaults({(s, k): draft[s][k] for s, k, *_ in FIELDS})
-            saved = configuration.load(configuration.CONFIG)
+            configuration.save_personal(draft)
+            saved = configuration.load()
             check('saved defaults persist', all(saved[s][k] == float(v) for s, k, v in new))
         finally:
-            configuration.CONFIG = original
+            configuration.PERSONAL = original
 
 
 def main():

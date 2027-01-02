@@ -1,46 +1,128 @@
+# Shipped factory defaults. The application never writes this file.
+# 'Save personal default' writes personal_defaults.toml (not tracked by Git), which is used at
+# startup when present. Delete it to start from these values again.
 # Rates use simulated seconds. Angles use degrees.
 # Probabilities and fractions range from 0.0 to 1.0.
 
 [world]
-width = 1200
-height = 800
+width = 1400
+height = 1000
 ticks_per_second = 30
 random_seed = 42
 
 [food]
-initial_count = 300
-max_count = 500
-algae_max = 0
+meat_energy = 1.0
+meat_processing_pct = 0.0
+recovery_pct = 80.0
+tissue_limit = 15.0
+tissue_growth = 0.08
+decay_base = 0.08
+decay_pct = 1.5
+mass_scaling = 1
+fruit_percent = 25.0
+fungi_percent = 25.0
+fruit_energy = 25.0
+fungi_energy = 20.0
+initial_count = 500
+max_count = 300
+algae_max = 0 # Own regeneration limit; 0 = none
 fruit_max = 0
 fungi_max = 0
-regeneration_per_second = 10.0
-energy_per_item = 30.0 # Algae
-# Spawn percentages apply to initial and regenerated items. Algae take the remainder.
-fruit_percent = 0.0
-fungi_percent = 0.0
-fruit_energy = 45.0
-fungi_energy = 15.0
+regeneration_per_second = 25.0
+energy_per_item = 15.0
 
 [organisms]
-initial_population = 100
-initial_energy = 100.0
-max_energy = 200.0
+initial_population = 300
+initial_energy = 300.0
+max_energy = 300.0
 max_speed = 60.0
 max_turn_degrees_per_second = 180.0
-basal_energy_per_second = 1.0
-extra_energy_per_second_at_max_speed = 2.0
-feeding_radius = 5.0
+basal_energy_per_second = 0.3
+extra_energy_per_second_at_max_speed = 0.6
+feeding_radius = 7.0
 
 [brain]
-sensory_range = 100.0
+sleep_entry = 0.65
+sleep_wake = 0.55
+sleep_fatigue_bias = 0.08
+min_sleep_seconds = 5.0
+sleep_basal_pct = 45.0
+wake_damage = 1
+wake_contact = 1
+wake_vibration = 0.3
+sleep_vibration_pct = 50.0
+wake_oxygen_pct = 25.0
+resume_oxygen_pct = 35.0
+resleep_seconds = 2.0
+sleeping_damage_pct = 100.0
+fatigue_seconds = 300.0
+recovery_seconds = 35.0
+rest_fatigue_rate = 0.25
+normal_effort = 0.5
+max_fatigue_rate = 2.0
+turn_exertion = 0.25
+strike_fatigue_seconds = 0.6
+fatigue_limit = 2.0
+exhaustion_onset = 0.5
+exhaustion_full = 1.5
+exhaustion_exponent = 2.0
+exhaustion_speed_pct = 15.0
+exhaustion_turn_pct = 15.0
+exhaustion_basal_pct = 15.0
+exhaustion_oxygen_pct = 15.0
+exhaustion_move_pct = 0.0
+shelter_recovery_pct = 50.0
+shelter_energy_pct = 20.0
+sleep_concealment_pct = 0.0
+vibration = 1
+vibration_land = 20.0
+vibration_water = 40.0
+smell = 1
+smell_land = 45.0
+smell_water = 65.0
+smell_initial_pct = 40.0
+smell_cost = 0.08
+pain_input = 1
+touch_input = 1
+night_gene = 1
+initial_night_pct = 5.0
+night_upkeep = 0.08
+sector_vision = 1
+small_food_pct = 75.0
+food_cover_pct = 35.0
+motion_pct = 25.0
+recognition_seconds = 1.0
+sensory_memory = 1
+recurrence = 1
+predation = 1
+sleep = 1
+shelter = 1
+interactions = 1
+min_neurons = 4
+max_neurons = 24
+add_neuron_pct = 2.0
+remove_neuron_pct = 2.0
+neuron_cost = 0.0025
+sensory_range = 110.0
 field_of_vision_degrees = 180.0
-hidden_neurons = 8
+hidden_neurons = 18
 
 [evolution]
-reproduction_energy_threshold = 160.0
-offspring_energy_fraction = 0.50 # Share of the parent's current energy
-mutation_probability_per_weight = 0.05
-mutation_strength = 0.10 # Standard deviation of a weight change
+minimum_mating_age_s = 200.0
+csv_auto = 1
+csv_interval = 30
+confirmation_generations = 3
+unique_neuron_pct = 50.0
+willingness_pct = 40.0
+mate_distance = 12.0
+cooldown_seconds = 30.0
+max_genetic_gap_pct = 25.0
+scent_rate = 2.0
+scent_cost = 0.04
+scent_diffusion = 2000.0
+scent_half_life = 2.0
+scent_range = 300.0
+scent_sensitivity = 200.0
 instinct_pct = 50.0
 scent_lifetime_s = 2.0
 scent_compatibility = 1
@@ -52,34 +134,89 @@ instinct_fatigue_start = 1.5
 instinct_fatigue_stop = 2.0
 instinct_injury_stop = 0.5
 injury_half_life_s = 5.0
+reproduction_energy_threshold = 120.0
+offspring_energy_fraction = 0.50 # Share of the parent's current energy
+mutation_probability_per_weight = 0.05
+mutation_strength = 0.10 # Standard deviation of a weight change
 
 [display]
 max_fps = 60
 simulation_speed = 1.0 # 1.0 = real time
 
 [genetics]
+evasion_pct = 32.0
+strike_delay = 0.6
+strike_range = 1.0
+heal_rate = 0.006
+agility_power = 1.0
+size_turn_power = 1.0
+muscle_turn_power = 0.0
+water_shape_extra = 0.0
+agility_upkeep = 0.1
+size_basal_power = 1.5
+muscle_effort_power = 2.0
+fin_saving_pct = 40.0
+metabolism_enabled = 1
+metabolic_speed_exponent = 0.5
+recovery_exponent = 0.5
+shape_enabled = 1
+shape_exponent = 0.2
+initial_armour_pct = 18.0
+armour_strength = 2.0
+armour_upkeep = 0.15
+appendages = 1
+tail_boost_pct = 40.0
+tail_cost_pct = 20.0
+fin_turn_pct = 60.0
+fin_drag_pct = 3.0
+fin_upkeep = 0.02
+initial_attack_pct = 24.0
+initial_meat_pct = 30.0
+jaw_damage = 2.0
+strike_base = 0.6
+strike_extra = 1.6
+jaw_upkeep = 0.12
+meat_upkeep = 0.12
 enabled = 1
-minimum = 0.5
-maximum = 2.0
 variation_pct = 10.0
 mutation_pct = 10.0
 strength_pct = 5.0
-# Sensory share of baseline maintenance at neutral genes, in percent
-sense_share_pct = 15.0
-# Additional energy per second at full neutral turn
-turn_cost = 0.2
-jaw_damage = 2.0
-strike_range = 1.0
-heal_rate = 0.006
+minimum = 0.5
+maximum = 2.0
+sense_share_pct = 11.0
+turn_cost = 0.05
 
 [diet]
 enabled = 1
-# Founder efficiencies in percent. Variation and mutation size are percentage points.
 algae_pct = 80.0
 fruit_pct = 80.0
 fungi_pct = 80.0
 spread_pct = 10.0
 mutation_pct = 10.0
 strength_pct = 5.0
-# Energy per simulated second per fully efficient digestive system.
 upkeep = 0.18
+
+[terrain]
+respiratory_swing_pct = 17.0
+enabled = 1
+seed = 42
+water_pct = 45.0
+feature_size = 250.0
+algae_bias_pct = 90.0
+fruit_bias_pct = 90.0
+fungi_bias_pct = 90.0
+fungi_moisture_range = 0.0
+movement = 1
+respiration = 1
+temperature = 1
+day_night = 1
+day_seconds = 600
+night_vision_pct = 10.0
+land_swing = 5.0
+water_swing = 1.5
+seasons = 1
+season_days = 10
+daylight_swing = 3.0
+annual_land = 8.0
+annual_water = 3.0
+seasonal_food_pct = 30.0

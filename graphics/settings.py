@@ -4,8 +4,10 @@ Two modes. Live: an existing world; only fields in live_fields can be edited.
 Setup: a new world; every field can be edited except switches forced by another
 switch. Every edit goes through locked()/set_value().
 """
+from collections import namedtuple
 from copy import deepcopy
 import math
+from pathlib import Path
 import re
 import arcade
 import configuration
@@ -384,6 +386,23 @@ NAMES = {(s,k):label for s,k,label,*_ in FIELDS}
 
 
 TOOLTIP_WIDTH = 340
+# A change that only a click can approve. run() may return an action for the window.
+Confirm = namedtuple('Confirm', 'action title body yes no run')
+FILE_ERRORS = (ValueError,KeyError,TypeError,OSError,OverflowError,StopIteration,AttributeError,
+               RecursionError,presets.csv.Error)
+
+
+class Prompt:
+    """A file name being typed. accept(name) raises to keep the prompt open."""
+    def __init__(self,title,accept,value=''):
+        self.title,self.accept,self.value,self.error = title,accept,value,''
+
+
+def same(a,b):
+    try:
+        return len(a)==len(b) and all(float(x)==float(y) for x,y in zip(a,b))
+    except ValueError:
+        return False
 
 
 def every_live_key():
@@ -409,7 +428,10 @@ class Settings:
         self.rows = {}
         self.base = config
         self.has_world = False  # An existing world would be replaced by a new one.
-        self.confirm = None     # Replacement action waiting for a click.
+        self.confirm = None     # Confirm waiting for a click.
+        self.prompt = None      # Prompt waiting for a name.
+        self.panel = None       # 'presets' or 'import' while self.chooser lists files.
+        self.source = None      # (name, values) of the last load.
         self.skipped = {}       # Locked fields a load left alone: index -> offered value.
         self.stash = None       # Live draft kept while in new world setup.
         self.width, self.height = width, height
@@ -429,8 +451,8 @@ class Settings:
         self.chooser=None
         self.file_actions={}
         bar=height-(34 if height>=720 else 21)
-        self.tools={name:(width-self.left-260+idx*134,bar-16,126,32)
-                    for idx,name in enumerate(('Import','Export'))}
+        self.tools={name:(width-self.left-394+idx*134,bar-16,126,32)
+                    for idx,name in enumerate(('Presets','Import','Export'))}
         self.top = 132 if height >= 720 else 92
         self.bottom = 112 if height >= 720 else 84
         self.heading = 43 if height >= 850 else 33 if height >= 660 else 22
@@ -472,16 +494,28 @@ class Settings:
         w,h = min(560,width-40),190
         x,y = (width-w)/2,(height-h)/2
         self.dialog = (x,y,w,h)
-        self.dialog_buttons = {'Replace world':(x+24,y+24,(w-64)/2,44),
-                               'Keep current world':(x+40+(w-64)/2,y+24,(w-64)/2,44)}
+        self.dialog_buttons = {'yes':(x+24,y+24,(w-64)/2,44),
+                               'no':(x+40+(w-64)/2,y+24,(w-64)/2,44)}
+        self.refresh_defaults()
         self.arrange()
+
+    def refresh_defaults(self):
+        """The factory and personal values the draft is compared with."""
+        def values(path):
+            try:
+                data = configuration.load(path)
+                return [str(data[s][k]) for s, k, *_ in FIELDS]
+            except (OSError,ValueError,KeyError,TypeError):
+                return None
+        self.factory = values(configuration.FACTORY)
+        self.personal = values(configuration.PERSONAL) if configuration.PERSONAL.exists() else None
 
     def arrange(self):
         """Buttons for the current mode."""
         first = ("Apply live","New world setup") if self.live else ("Start simulation","Restart")
         names = (*first,"Save as default","Restore defaults","Restore factory settings","Cancel")
         self.buttons = dict(zip(names,self.slots))
-        x,y,w,h = self.tools['Import']
+        x,y,w,h = self.tools['Presets']
         self.tools.pop('Back to live',None)
         if self.has_world and not self.live:
             self.tools['Back to live'] = (x-134,y,w,h)
@@ -504,6 +538,7 @@ class Settings:
         self.select(None)
         self.confirm=self.hover_box=self.hover_button=None
         self.skipped={}
+        self.source=self.prompt=None
         self.cache.clear()
 
     def open_setup(self):
@@ -538,7 +573,7 @@ class Settings:
         return self.forced(i) is not None or (self.live and i not in self.live_fields)
 
     def set_value(self,i,value):
-        if self.locked(i) or self.confirm:
+        if self.locked(i) or self.overlay():
             return False
         self.values[i]=value
         self.skipped.pop(i,None)
@@ -586,7 +621,7 @@ class Settings:
 
     def hover(self,x,y):
         self.mouse = (x,y)
-        if self.confirm:
+        if self.overlay():
             self.hover_field = self.hover_box = None
             self.hover_button = next((k for k,r in self.dialog_buttons.items() if hit(r,x,y)),None)
             return
@@ -608,17 +643,39 @@ class Settings:
             except ValueError as exc:
                 self.error=str(exc)
                 return None
+        self.ask(action,'Replace the current world?','Anything not saved is lost. Press Esc to keep it.',
+                 'Replace world',lambda: action,'Keep current world')
+
+    def ask(self,action,title,body,yes,run,no='Cancel'):
         self.select(None)
-        self.confirm=action
+        self.confirm=Confirm(action,title,body,yes,no,run)
         self.hover_button=None
+
+    def overlay(self):
+        return self.confirm is not None or self.prompt is not None
+
+    def agree(self):
+        confirm,self.confirm = self.confirm,None
+        try:
+            return confirm.run()
+        except FILE_ERRORS as exc:
+            self.fail(exc)
+
+    def fail(self,exc):
+        self.error = 'Settings file error. '+(str(exc)[:85] or 'Empty file.')
 
     def click(self,x,y):
         if self.confirm:
-            if hit(self.dialog_buttons['Replace world'],x,y):
-                action,self.confirm=self.confirm,None
-                return action
-            if hit(self.dialog_buttons['Keep current world'],x,y):
+            if hit(self.dialog_buttons['yes'],x,y):
+                return self.agree()
+            if hit(self.dialog_buttons['no'],x,y):
                 self.confirm=None
+            return
+        if self.prompt:
+            if hit(self.dialog_buttons['yes'],x,y):
+                self.submit()
+            elif hit(self.dialog_buttons['no'],x,y):
+                self.prompt=None
             return
         if self.chooser is not None:
             for action,rect in self.file_actions.items():
@@ -666,15 +723,44 @@ class Settings:
         try:
             if action == "Save as default":
                 draft = self.read()
-                configuration.save_defaults({(s, k): draft[s][k] for s, k, *_ in FIELDS})
-                self.notice = "Defaults saved for future launches. Start simulation to use them now."
-            else:
-                factory = action == "Restore factory settings"
-                data = configuration.load(configuration.FACTORY if factory else configuration.CONFIG)
-                self.take([str(data[s][k]) for s, k, *_ in FIELDS],
-                          "Factory settings" if factory else "Saved defaults")
+                def save():
+                    configuration.save_personal(draft)
+                    self.refresh_defaults()
+                    self.notice = "Personal defaults saved. They are used at the next launch."
+                if configuration.PERSONAL.exists():
+                    self.ask('personal','Overwrite your personal defaults?','Factory defaults are not affected.',
+                             'Overwrite',save)
+                else:
+                    save()
+                return
+            personal = action == "Restore defaults" and configuration.PERSONAL.exists()
+            data = configuration.load(configuration.PERSONAL if personal else configuration.FACTORY)
+            self.take([str(data[s][k]) for s, k, *_ in FIELDS],
+                      "Personal defaults" if personal else "Factory defaults")
+            if action == "Restore defaults" and not personal:
+                self.notice = "No personal defaults saved. "+self.notice
         except (ValueError, KeyError, TypeError, OSError) as exc:
             self.error = str(exc) if isinstance(exc, ValueError) else "Cannot read or write settings. Check the TOML files and folder permissions."
+
+    def describe(self):
+        """What the draft is: never confuse factory, personal and current world values."""
+        if self.has_world:
+            current = [str(self.base[s][k]) for s, k, *_ in FIELDS]
+            changed = sum(not same([a],[b]) for a,b in zip(self.values,current))
+            head = 'Current world' if self.live else 'New world draft'
+            parts = [head+(f': {changed} change(s) from its settings' if changed else ': same as its settings')]
+        else:
+            parts = ['New world draft']
+        if self.source:
+            name,values = self.source
+            parts.append('Loaded: '+name+('' if same(values,self.values) else ' (edited since)'))
+        matches = [name for name,values in (('factory',self.factory),('personal',self.personal))
+                   if values and same(values,self.values)]
+        if matches:
+            parts.append('Equals '+' and '.join(matches)+' defaults')
+        if self.personal is None:
+            parts.append('No personal defaults saved')
+        return '    |    '.join(parts)
 
     def take(self,values,source):
         """Load a whole set of values. Locked fields are skipped in live mode.
@@ -697,6 +783,7 @@ class Settings:
             self.select(None)
             raise
         self.skipped = skipped
+        self.source = source, list(merged)
         if not self.live:
             self.notice = source+' loaded. Nothing changes until you start the new world.'
             return
@@ -709,6 +796,11 @@ class Settings:
         self.notice += '.'
 
     def text(self, char):
+        if self.prompt:
+            typed = ''.join(c for c in char if c.isprintable())
+            self.prompt.value = (self.prompt.value+typed)[:64]
+            self.prompt.error = ''
+            return
         if self.focus is None or self.locked(self.focus) or char not in "0123456789.,":
             return
         if self.focus in SWITCHES:
@@ -722,9 +814,17 @@ class Settings:
 
     def key(self, symbol, modifiers):
         if self.confirm:
-            # Only a click confirms: Enter can never replace a world.
+            # Only a click confirms: Enter can never replace, overwrite or delete.
             if symbol == arcade.key.ESCAPE:
                 self.confirm=None
+            return
+        if self.prompt:
+            if symbol == arcade.key.ESCAPE:
+                self.prompt=None
+            elif symbol == arcade.key.BACKSPACE:
+                self.prompt.value=self.prompt.value[:-1]
+            elif symbol in (arcade.key.ENTER, arcade.key.NUM_ENTER):
+                self.submit()
             return
         if self.chooser is not None:
             action={arcade.key.ESCAPE:"Back",arcade.key.LEFT:"Previous",arcade.key.RIGHT:"Next"}.get(symbol)
@@ -821,7 +921,10 @@ class Settings:
         self.label("title",title,left,bar,20 if h>=720 else 15,THEME["text_primary"],bold=True)
         if self.chooser is not None:
             self.draw_files()
+            self.draw_overlay()
             return
+        if h>=720:
+            self.label("source",self.describe(),left,bar-27,11,THEME["text_secondary"])
         for action,rect in self.tools.items():
             x,y,width,height=rect
             fill(*rect,THEME["button_bg"])
@@ -897,7 +1000,7 @@ class Settings:
         # Action buttons
         for name, (bx, by, bw, bh) in self.buttons.items():
             is_primary = name in ("Start simulation","Apply live")
-            hovered = name == self.hover_button and not self.confirm
+            hovered = name == self.hover_button and not self.overlay()
             if is_primary:
                 bg = THEME["button_primary_hover_bg"] if hovered else THEME["button_primary_bg"]
                 fg = THEME["text_dark"]
@@ -907,33 +1010,42 @@ class Settings:
             fill(bx, by, bw, bh, bg)
             if not is_primary:
                 outline(bx, by, bw, bh, THEME["input_hover_border"] if hovered else THEME["card_border"], 1)
-            caption = {"Restore factory settings":"Factory settings",
+            caption = {"Restore factory settings":"Factory defaults",
+                       "Restore defaults":"Personal defaults",
+                       "Save as default":"Save personal default",
                        "Start simulation":"Start new world" if self.has_world else name}.get(name,name)
             self.label(name,caption,bx+bw/2,by+bh/2,min(13, max(9,int(bw/15))),fg,center=True,bold=True)
         if self.hover_field in self.indices[self.page]:
             self.draw_tooltip(self.hover_field)
-        if self.confirm:
-            self.draw_confirm()
+        self.draw_overlay()
 
     def draw_padlock(self,x,y):
         colour=THEME["text_muted"]
         arcade.draw_arc_outline(x,y+1,7,10,colour,0,180,2)
         arcade.draw_lbwh_rectangle_filled(x-5,y-6,10,7,colour)
 
-    def draw_confirm(self):
+    def draw_overlay(self):
+        if self.confirm:
+            c = self.confirm
+            self.draw_dialog(c.title,c.body,c.yes,c.no,THEME["accent_coral"])
+        elif self.prompt:
+            p = self.prompt
+            self.draw_dialog(p.title,p.value+'|',"Save",'Cancel',THEME["accent_mint"],p.error)
+
+    def draw_dialog(self,title,body,yes,no,accent,error=''):
         x,y,w,h=self.dialog
         arcade.draw_lbwh_rectangle_filled(0,0,self.width,self.height,(0,0,0,160))
         arcade.draw_lbwh_rectangle_filled(x,y,w,h,THEME["card_bg"])
-        arcade.draw_lbwh_rectangle_outline(x,y,w,h,THEME["accent_coral"],2)
-        self.label("confirm_title","Replace the current world?",x+w/2,y+h-36,16,THEME["text_primary"],True,True)
-        self.label("confirm_body","Anything not saved is lost. Press Esc to keep it.",
-                   x+w/2,y+h-76,12,THEME["text_secondary"],True)
-        for name,rect in self.dialog_buttons.items():
+        arcade.draw_lbwh_rectangle_outline(x,y,w,h,accent,2)
+        self.label("dialog_title",title,x+w/2,y+h-36,16,THEME["text_primary"],True,True)
+        self.label("dialog_body",body,x+w/2,y+h-76,12,THEME["text_secondary"],True)
+        self.label("dialog_error",error,x+w/2,y+h-101,11,THEME["accent_coral"],True)
+        for (name,rect),caption in zip(self.dialog_buttons.items(),(yes,no)):
             bx,by,bw,bh=rect
             hovered=name==self.hover_button
             arcade.draw_lbwh_rectangle_filled(*rect,THEME["button_hover_bg" if hovered else "button_bg"])
-            arcade.draw_lbwh_rectangle_outline(*rect,THEME["accent_coral" if name=='Replace world' else "card_border"],1)
-            self.label(("confirm",name),name,bx+bw/2,by+bh/2,13,THEME["text_primary"],True,True)
+            arcade.draw_lbwh_rectangle_outline(*rect,accent if name=='yes' else THEME["card_border"],1)
+            self.label(("dialog",name),caption,bx+bw/2,by+bh/2,13,THEME["text_primary"],True,True)
 
     def status(self,i):
         """When an edit to this field can take effect, for its tooltip."""
@@ -992,49 +1104,152 @@ class Settings:
         self.select(None)
         try:
             if action=='Export':
-                path=presets.save(self.read())
-                self.notice='Exported to reports/'+path.name
-            elif action=='Import':
-                self.chooser=presets.files()
+                draft=self.read()
+                self.prompt=Prompt('Export configuration as',
+                                   lambda name: self.write(presets.EXPORTS,name,draft,'export'))
+            elif action=='Save preset':
+                draft=self.read()
+                self.prompt=Prompt('Save as preset',
+                                   lambda name: self.write(presets.PRESETS,name,draft,'preset'))
+            elif action in ('Presets','Import'):
+                self.panel=action.lower()
                 self.file_page=0
-                self.file_actions={}
+                self.list_files()
             elif action=='Back':
-                self.chooser=None
+                self.close_panel()
             elif action in ('Previous','Next'):
                 self.file_page=max(0,min(max(0,len(self.chooser)-1)//self.per_page,
                                          self.file_page+(1 if action=='Next' else -1)))
                 self.file_actions={}
+            elif action=='Browse':
+                path=self.browse()
+                if path:
+                    self.load_file(Path(path),"File '"+Path(path).name+"'")
+            elif isinstance(action,tuple):
+                verb,path = action[0],self.chooser[action[1]]
+                if verb=='load':
+                    self.load_file(path,"Preset '"+path.stem+"'")
+                elif verb=='rename':
+                    self.prompt=Prompt('Rename preset',lambda name: self.rename(path,name),path.stem)
+                else:
+                    def delete():
+                        path.unlink()
+                        self.list_files()
+                        self.notice=f"Preset '{path.stem}' deleted."
+                    self.ask('delete',f"Delete preset '{path.stem[:32]}'?",'This cannot be undone.','Delete',delete)
             else:
                 path=self.chooser[action]
-                self.take(presets.load(path,self.base,FIELDS),'Imported file')
-                self.chooser=None
-        except (ValueError,KeyError,TypeError,OSError,OverflowError,StopIteration,AttributeError,
-                RecursionError,presets.csv.Error) as exc:
-            self.error='Settings file error. '+(str(exc)[:85] or 'Empty file.')
+                self.load_file(path,"File '"+path.name+"'")
+        except FILE_ERRORS as exc:
+            self.fail(exc)
+
+    def load_file(self,path,source):
+        self.take(presets.load(path,self.base,FIELDS),source)
+        self.close_panel()
+
+    def close_panel(self):
+        self.chooser=self.panel=None
+        self.file_actions={}
+
+    def list_files(self):
+        if self.panel is None:
+            return
+        self.chooser = presets.named() if self.panel=='presets' else presets.files()
+        self.file_actions={}
+        self.file_page = min(self.file_page,max(0,len(self.chooser)-1)//getattr(self,'per_page',1))
+
+    def browse(self):
+        """The system's open-file window. Returns a path or an empty string."""
+        try:
+            import tkinter
+            from tkinter import filedialog
+            root=tkinter.Tk()
+            try:
+                root.withdraw()
+                root.attributes('-topmost',True)
+                return filedialog.askopenfilename(parent=root,title='Import settings',
+                                                  filetypes=[('Settings','*.toml *.csv')]) or ''
+            finally:
+                root.destroy()
+        except Exception as exc:  # No Tk or no desktop: the list still works.
+            raise OSError('The file window is unavailable. Copy the file into exports/.') from exc
+
+    def submit(self):
+        prompt=self.prompt
+        try:
+            name=presets.clean_name(prompt.value)
+            self.prompt=None
+            prompt.accept(name)
+        except FILE_ERRORS as exc:
+            prompt.error=str(exc)[:75]
+            if self.confirm is None:
+                self.prompt=prompt
+
+    def write(self,folder,name,draft,kind):
+        path=folder/(name+'.toml')
+        def save():
+            presets.save(draft,path,overwrite=True)
+            self.list_files()
+            self.notice = (f"Preset '{name}' saved." if kind=='preset' else
+                           f'Exported to {folder.name}/{path.name}')
+        if path.exists():
+            self.ask('overwrite',f"Overwrite '{name[:32]}'?",'The existing file will be replaced.','Overwrite',save)
+        else:
+            save()
+
+    def rename(self,path,name):
+        target=path.with_name(name+'.toml')
+        def move():
+            path.replace(target)
+            self.list_files()
+            self.notice=f"Preset renamed to '{name}'."
+        if target.name==path.name:
+            return
+        if target.exists() and not target.samefile(path):  # samefile: only the letter case changes.
+            self.ask('overwrite',f"Overwrite '{name[:32]}'?",'Another preset has this name.','Overwrite',move)
+        else:
+            move()
 
     def draw_files(self):
         fill=arcade.draw_lbwh_rectangle_filled
         left=self.left
         width=self.width-2*left
+        saved=self.panel=='presets'
         self.file_actions={}
         self.per_page=max(1,(self.height-220)//46)
-        self.label('import_hint','Import from reports/    •    Choose a TOML or the starting settings from a CSV',
+        self.label('import_hint','Presets in presets/' if saved else
+                   'Import from exports/ or reports/    •    A CSV gives its starting settings',
                    left,self.height-83,13,THEME['text_secondary'])
+
+        def button(action,rect,caption,tag):
+            self.file_actions[action]=rect
+            x,y,w,h=rect
+            fill(*rect,THEME['button_bg'])
+            self.label(tag,caption,x+w/2,y+h/2,12,THEME['text_primary'],True,True)
+
         start=self.file_page*self.per_page
         for j,path in enumerate(self.chooser[start:start+self.per_page]):
             y=self.height-132-j*46
             rect=(left,y-20,width,40)
-            self.file_actions[start+j]=rect
             fill(*rect,THEME['card_bg'])
-            self.label(('file',j),path.name[:65],left+18,y,13,THEME['text_primary'])
-            self.label(('kind',j),path.suffix.upper()[1:],left+width-60,y,12,THEME['accent_mint'],True,True)
+            name=path.stem if saved else path.parent.name+'/'+path.name
+            self.label(('file',j),name[:65],left+18,y,13,THEME['text_primary'])
+            if saved:
+                for n,verb in enumerate(('load','rename','delete')):
+                    button((verb,start+j),(left+width-330+n*108,y-16,100,32),verb.title(),('row',verb,j))
+            else:
+                self.file_actions[start+j]=rect
+                self.label(('kind',j),path.suffix.upper()[1:],left+width-60,y,12,THEME['accent_mint'],True,True)
         if not self.chooser:
-            self.label('empty','No files yet. Export settings or start CSV recording.',left,self.height-140,13,THEME['text_primary'])
-        self.label('files_error',self.error,left,86,11,THEME['accent_coral'])
-        self.label('file_page',f'Page {self.file_page+1} of {max(1,math.ceil(len(self.chooser)/self.per_page))}',left,39,12,THEME['text_primary'])
+            self.label('empty','No presets yet.' if saved else 'No files yet. Use Browse to pick one.',
+                       left,self.height-140,13,THEME['text_primary'])
+        self.label('files_error',self.error or self.notice,left,86,11,
+                   THEME['accent_coral' if self.error else 'text_secondary'])
+        if saved:
+            button('Save preset',(left,20,250,38),'Save current as preset',('file_button','save'))
+        else:
+            button('Browse',(left,20,250,38),'Browse for a file...',('file_button','browse'))
+        self.label('file_page',f'Page {self.file_page+1} of {max(1,math.ceil(len(self.chooser)/self.per_page))}',
+                   left+270,39,12,THEME['text_primary'])
         for j,name in enumerate(('Previous','Next','Back')):
-            x=left+width-420+j*142
-            rect=(x,20,136,38)
-            self.file_actions[name]=rect
-            fill(*rect,THEME['button_bg'])
-            self.label(('file_button',name),name,x+68,39,12,THEME['text_primary'],True,True)
+            button(name,(left+width-420+j*142,20,136,38),name,('file_button',name))

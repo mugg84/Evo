@@ -1,6 +1,7 @@
 ﻿# Handover Log
 
 ## Current Focus
+- **Settings stage 2 (2027-01-02): configuration management implemented, headless checks only, committed, not pushed.** Next: the joint visual checks for stages 1 and 2 (listed below)
 - **Settings stage 1 (2027-01-02): provisionally accepted, headless checks only, committed, not pushed.** Awaiting review and graphical testing; section below
 - **Session 5C (corrections, report automation, validation): implemented, tested and committed locally, not pushed or tagged** (2027-01-01). Next: extended manual playtesting by the user; no further changes until they decide on refinements. Outstanding issues: ROADMAP.md
 - **Session 5B (reports and analyser): committed (`b1c8ba5`), not pushed**
@@ -9,6 +10,33 @@
 - **Open, unresolved:** two silent benchmark child crashes (3B and 4A run 29), cause unknown.
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
+
+## Settings stage 2: configuration management (2027-01-02, committed, not pushed)
+
+- `factory.toml` = the former shipped `config.toml` (verified equal), never written by the app. `config.toml` removed
+- Personal defaults: `personal_defaults.toml` (all values; Git-ignored), used at startup when present; if unusable, factory loads with a warning
+- Named presets in `presets/`, named exports in `exports/` (both Git-ignored). Presets panel: save, load, rename, delete. Import: list of `exports/` and `reports/`, or Browse (system file window)
+- Overwrite and delete need a click; every load goes through the stage 1 live-mode restrictions
+- Checks: `audit_scripts/settings_stage1_tests.py`, `settings_stage2_tests.py` (headless, pass); 4A `settings_and_presets` passes; 3C defaults code updated, not run
+- `docs/` still describe `config.toml` (HANDOVER is enough for now, as agreed)
+
+### Outstanding visual checks (stages 1 and 2, to do together)
+
+Stage 1:
+1. Grey locked fields, padlocks, blue live fields, amber dots: readable on every page
+2. Tooltips on locked, forced, skipped and no-effect fields
+3. Replace confirmation: layout, click and Esc; Enter and double-click do nothing
+4. R: one press warns, a held key does nothing, second press restarts
+5. Live edit on a running and a paused world, Apply live, New world setup and Back to live
+6. Narrow window (1200 x 720): legend, top buttons, button captions, long messages
+7. `session5a_tests.py` (opens windows), then 3C, 4A, 4B, 5C and statistics tests
+
+Stage 2:
+8. Draft description line under the title: readable, not clipped (hidden below 720 px height)
+9. Presets panel and rows, paging, name prompt (typing, capitals, spaces, Backspace), confirmations
+10. Browse: the system file window appears in front, closing it leaves the app responsive, no stuck click
+11. Export, then Import that file; save personal default, restart the app, confirm it starts with it
+12. A broken `personal_defaults.toml` shows the warning at startup
 
 ## Settings stage 1 (2027-01-02, committed, not pushed)
 

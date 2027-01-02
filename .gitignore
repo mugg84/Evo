@@ -4,3 +4,6 @@ __pycache__/
 reports/
 crash.log*
 saves/
+personal_defaults.toml
+presets/
+exports/

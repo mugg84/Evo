@@ -164,15 +164,16 @@ def main():
         path = presets.save(draft, Path(folder)/'preset.toml')
         values = presets.load(path, BASE, FIELDS)
         check('preset export/import', (values[at['strike_range']], values[at['heal_rate']]) == ('2.0', '0.02'))
-        original = configuration.CONFIG
-        configuration.CONFIG = Path(folder)/'config.toml'
-        configuration.CONFIG.write_bytes(original.read_bytes())
+        original = configuration.PERSONAL
+        configuration.PERSONAL = Path(folder)/'personal_defaults.toml'
         try:
-            configuration.save_defaults({('genetics', 'strike_range'): 1.5, ('genetics', 'heal_rate'): .01})
-            g = configuration.load(configuration.CONFIG)['genetics']
+            saved = copy.deepcopy(BASE)
+            saved['genetics'].update(strike_range=1.5, heal_rate=.01)
+            configuration.save_personal(saved)
+            g = configuration.load()['genetics']
             check('saved defaults persist', (g['strike_range'], g['heal_rate']) == (1.5, .01))
         finally:
-            configuration.CONFIG = original
+            configuration.PERSONAL = original
 
     if len(sys.argv) > 1:
         run = lambda root: subprocess.run([sys.executable, __file__, '--hash', root], capture_output=True,

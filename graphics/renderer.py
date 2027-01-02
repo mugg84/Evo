@@ -82,7 +82,7 @@ class EvolutionWindow(arcade.Window):
         max_fps = config["display"]["max_fps"]
         speed = config["display"]["simulation_speed"]
         if not 0.25 <= speed <= 40:
-            raise ValueError("Set simulation_speed in config.toml between 0.25 and 40.")
+            raise ValueError("Set display.simulation_speed between 0.25 and 40.")
         interval = 1.0 / max_fps
         import pyglet
         scale = pyglet.display.get_display().get_default_screen().get_scale()

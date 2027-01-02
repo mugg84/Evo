@@ -3,6 +3,7 @@ import configuration
 import crashlog
 
 from graphics.experiment import ExperimentWindow as EvolutionWindow
+from graphics.settings import Settings
 from simulation.world import World
 
 
@@ -12,9 +13,23 @@ def create_world(config):
                  config.get("terrain"))
 
 
+def startup_config():
+    """Personal defaults, or factory defaults with a warning if they cannot be used."""
+    config, warning = configuration.startup()
+    if not warning and configuration.PERSONAL.exists():
+        try:
+            Settings(config, 1630, 1000).read()
+        except ValueError as exc:
+            config = configuration.load(configuration.FACTORY)
+            warning = f"Personal defaults ignored, factory defaults loaded: {str(exc)[:60]}"
+    return config, warning
+
+
 def main():
-    config = configuration.load()
-    EvolutionWindow(create_world, config).run()
+    config, warning = startup_config()
+    window = EvolutionWindow(create_world, config)
+    window.editor.error = warning
+    window.run()
 
 
 if __name__ == "__main__":

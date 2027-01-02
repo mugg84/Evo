@@ -29,7 +29,12 @@ from simulation.interventions import apply, fields
 from simulation.species import Survey
 
 FAILED = []
-BASE = configuration.load()
+# Never read or write the user's own files.
+SCRATCH = tempfile.TemporaryDirectory()
+configuration.PERSONAL = Path(SCRATCH.name)/'personal_defaults.toml'
+presets.PRESETS, presets.EXPORTS = Path(SCRATCH.name)/'presets', Path(SCRATCH.name)/'exports'
+presets.ROOT = Path(SCRATCH.name)/'reports'
+BASE = configuration.load(configuration.FACTORY)
 BASE['evolution']['csv_auto'] = 0
 
 
@@ -70,6 +75,11 @@ def click_field(ui, section, name):
 def type_in(ui, text):
     for char in text:  # One character per key press.
         ui.text(char)
+
+
+def select_type(ui, section, name, text):
+    ui.select(at(section, name))
+    type_in(ui, text)
 
 
 def force(ui, i, text):
@@ -138,24 +148,24 @@ def new_world_setup(w):
           and 'Back to live' in ui.tools)
     ui.select(at('world', 'random_seed'))
     ui.text('7')
-    check('Enter asks for confirmation', ui.key(key.ENTER, 0) is None and ui.confirm == 'Start simulation')
+    check('Enter asks for confirmation', ui.key(key.ENTER, 0) is None and ui.confirm.action == 'Start simulation')
     repeated = [ui.key(s, 0) for s in (key.ENTER, key.NUM_ENTER, key.SPACE, key.TAB)]
     ui.text('9')
-    check('no key confirms or edits behind the dialog', repeated == [None]*4 and ui.confirm
+    check('no key confirms or edits behind the dialog', repeated == [None]*4 and ui.confirm is not None
           and ui.values[at('world', 'random_seed')] == '7')
     ui.key(key.ESCAPE, 0)
     check('Esc keeps the world and stays in Settings', ui.confirm is None)
     click(ui, ui.buttons['Start simulation'])
     click(ui, ui.buttons['Start simulation'])  # A double click is not a confirmation.
-    check('a second click on Start does not confirm', ui.confirm == 'Start simulation')
-    check('Keep current world cancels', click(ui, ui.dialog_buttons['Keep current world']) is None
+    check('a second click on Start does not confirm', ui.confirm.action == 'Start simulation')
+    check('Keep current world cancels', click(ui, ui.dialog_buttons['no']) is None
           and ui.confirm is None)
     click(ui, ui.buttons['Restart'])
-    check('Restart confirms too', ui.confirm == 'Restart'
-          and click(ui, ui.dialog_buttons['Replace world']) == 'Restart')
+    check('Restart confirms too', ui.confirm.action == 'Restart'
+          and click(ui, ui.dialog_buttons['yes']) == 'Restart')
     click(ui, ui.buttons['Start simulation'])
     check('Replace world returns the action',
-          click(ui, ui.dialog_buttons['Replace world']) == 'Start simulation')
+          click(ui, ui.dialog_buttons['yes']) == 'Start simulation')
     ui.values[at('evolution', 'offspring_energy_fraction')] = '5'
     click(ui, ui.buttons['Start simulation'])
     check('invalid settings are reported before any confirmation', ui.confirm is None and 'Offspring' in ui.error)
@@ -211,40 +221,43 @@ def ranges():
     check('shipped and factory settings still validate', rejected(editor()) == '' == rejected(editor(factory)))
 
 
-def loads(w):
-    ui = editor(live=w)
-    ui.select(at('food', 'fruit_energy'))
-    type_in(ui, '31')
+def loads():
+    cfg = copy.deepcopy(BASE)  # A world that differs from the defaults in a locked and a live value.
+    cfg['world']['width'] = 2000
+    cfg['organisms']['basal_energy_per_second'] = 1.0
+    w = world(cfg)
+    ui = editor(cfg, live=w)
+    select_type(ui, 'food', 'fruit_energy', '31')
     click(ui, ui.buttons['Restore factory settings'])
     width, basal = at('world', 'width'), at('organisms', 'basal_energy_per_second')
-    check('factory reset in live mode changes live fields only', ui.values[width] == str(BASE['world']['width'])
-          and float(ui.values[basal]) == 1.0 and width in ui.skipped)
-    check('skipped values are reported', 'locked skipped' in ui.notice and ui.skipped[width] == '1200'
+    check('factory reset in live mode changes live fields only', ui.values[width] == '2000'
+          and float(ui.values[basal]) == 0.3 and width in ui.skipped)
+    check('skipped values are reported', 'locked skipped' in ui.notice and ui.skipped[width] == '1400'
           and all(ui.locked(i) for i in ui.skipped), ui.notice)
     click(ui, ui.buttons['Restore defaults'])
-    check('restore defaults in live mode skips nothing it should not', float(ui.values[basal]) == 0.3
-          and width not in ui.skipped)
-    with tempfile.TemporaryDirectory() as folder:
-        presets.ROOT = Path(folder)
-        other = copy.deepcopy(BASE)
-        other['world']['width'] = 2000
-        other['food']['fruit_energy'] = 40.
-        presets.save(other, Path(folder)/'good.toml')
-        click(ui, ui.tools['Import'])
-        ui.file_action(0)
-        check('import in live mode skips locked values', ui.chooser is None and ui.skipped == {width: '2000'}
-              and float(ui.values[at('food', 'fruit_energy')]) == 40 and ui.values[width] == '1400', ui.notice)
-        (Path(folder)/'good.toml').unlink()
-        other['food']['fruit_energy'] = 2e6  # Out of range.
-        presets.save(other, Path(folder)/'bad.toml')
-        draft = list(ui.values)
-        click(ui, ui.tools['Import'])
-        ui.file_action(0)
-        check('a rejected import leaves the draft unchanged', ui.values == draft and 'Fruit energy' in ui.error,
-              ui.error)
-    ui = editor()
+    check('personal defaults fall back to factory and say so', 'No personal defaults' in ui.notice
+          and ui.values[width] == '2000', ui.notice)
+    folder = presets.EXPORTS
+    other = copy.deepcopy(cfg)
+    other['world']['width'] = 2500
+    other['food']['fruit_energy'] = 40.
+    presets.save(other, folder/'good.toml')
+    click(ui, ui.tools['Import'])
+    ui.file_action(0)
+    check('import in live mode skips locked values', ui.chooser is None and ui.skipped == {width: '2500'}
+          and float(ui.values[at('food', 'fruit_energy')]) == 40 and ui.values[width] == '2000', ui.notice)
+    (folder/'good.toml').unlink()
+    other['food']['fruit_energy'] = 2e6  # Out of range.
+    presets.save(other, folder/'bad.toml')
+    draft = list(ui.values)
+    click(ui, ui.tools['Import'])
+    ui.file_action(0)
+    check('a rejected import leaves the draft unchanged', ui.values == draft and 'Fruit energy' in ui.error,
+          ui.error)
+    (folder/'bad.toml').unlink()
+    ui = editor(cfg)
     click(ui, ui.buttons['Restore factory settings'])
-    check('factory reset at startup loads everything', ui.values[width] == '1200' and not ui.skipped)
+    check('factory reset at startup loads everything', ui.values[width] == '1400' and not ui.skipped)
 
 
 def safeguard():
@@ -283,8 +296,8 @@ def restart_key(w):
     check('a held or repeating R never confirms', held)
 
 
-def drawing(w):
-    """Every page in every mode, with stubbed drawing: catches bad names and arguments."""
+def stubbed(run):
+    """Run with stubbed drawing: catches bad names and arguments without a window."""
     import inspect
 
     class Text:
@@ -304,6 +317,15 @@ def drawing(w):
             setattr(arcade, name, lambda *a, _s=signature, **k: _s.bind(*a, **k))
     arcade.Text = Text
     try:
+        run()
+    finally:
+        for name, function in real.items():
+            setattr(arcade, name, function)
+
+
+def drawing(w):
+    """Every page in every mode."""
+    def show():
         setup = editor(live=w)
         setup.open_setup()
         for ui in (editor(), editor(live=w), setup):
@@ -317,13 +339,10 @@ def drawing(w):
         live = editor(live=w)
         live.defaults_action('Restore factory settings')
         live.hover_field = at('world', 'width')
-        live.page = 0
         live.page = live.pages[live.hover_field]
         live.draw()
-        check('all pages, tooltips and the dialog draw', True)
-    finally:
-        for name, function in real.items():
-            setattr(arcade, name, function)
+    stubbed(show)
+    check('all pages, tooltips and the dialog draw', True)
 
 
 def main():
@@ -332,7 +351,7 @@ def main():
     new_world_setup(w)
     dependencies()
     ranges()
-    loads(w)
+    loads()
     safeguard()
     restart_key(w)
     drawing(w)

@@ -179,7 +179,7 @@ class World:
         self.food_rate = food["regeneration_per_second"]
         initial = food["initial_count"]
         if initial < 0 or self.max_food < 0 or self.food_rate < 0:
-            raise ValueError("Check food counts and regeneration rate in config.toml.")
+            raise ValueError("Check food counts and regeneration rate.")
         self.sleep_rules = sleep_rules(brain)
         self.meat_energy = food.get('meat_energy',1.)
         self.meat_processing = food.get('meat_processing_pct',0.)/100.
@@ -221,7 +221,7 @@ class World:
                 and 0 < self.offspring_fraction < 1
                 and 0 <= self.mutation_probability <= 1
                 and 0 <= self.mutation_strength < math.inf):
-            raise ValueError("Check reproduction and mutation settings in config.toml.")
+            raise ValueError("Check reproduction and mutation settings.")
         self.evolution_rng = np.random.default_rng([settings["random_seed"], 2])
 
         # Keep initial positions and food independent of network size.

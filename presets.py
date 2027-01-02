@@ -1,15 +1,28 @@
-"""Portable numeric settings. Never writes the active config."""
+"""Portable numeric settings: named presets, exports and recording settings."""
 import csv
 from datetime import datetime
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import tomllib
 from version import VERSION
 
-ROOT=Path(__file__).resolve().parent/'reports'
+HOME=Path(__file__).resolve().parent
+ROOT=HOME/'reports'      # Recording output.
+PRESETS=HOME/'presets'   # Named presets.
+EXPORTS=HOME/'exports'   # Named configuration exports.
 
 
-def save(config,path=None):
+def clean_name(value):
+    """A file name without its .toml ending."""
+    from simulation.checkpoint import clean_name as safe  # checkpoint imports this module's users.
+    value=value.strip()
+    if value.lower().endswith('.toml'):
+        value=value[:-5]
+    return safe(value)
+
+
+def save(config,path=None,overwrite=False):
     if path is None:
         path=ROOT/datetime.now().strftime('Settings-%Y%m%d-%H%M%S-%f.toml')
     lines=[f'# Evolution {VERSION} | Simulation settings']
@@ -21,13 +34,31 @@ def save(config,path=None):
     if tomllib.loads(text)!=config:
         raise ValueError('Settings could not be exported.')
     path.parent.mkdir(exist_ok=True)
-    with path.open('x',encoding='utf-8') as f:
-        f.write(text)
+    if not overwrite:
+        with path.open('x',encoding='utf-8') as f:
+            f.write(text)
+        return path
+    with NamedTemporaryFile('w',dir=path.parent,delete=False,encoding='utf-8') as f:
+        temp=Path(f.name)
+    try:
+        temp.write_text(text,encoding='utf-8')
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
     return path
 
 
+def listing(folder,suffixes=('.toml',)):
+    return [p for p in folder.glob('*') if p.is_file() and p.suffix.lower() in suffixes]
+
+
+def named():
+    return sorted(listing(PRESETS),key=lambda p:p.name.lower())
+
+
 def files():
-    paths=[p for p in ROOT.glob('*') if p.is_file() and p.suffix.lower() in ('.csv','.toml')]
+    """Importable files outside the preset list, newest first."""
+    paths=listing(EXPORTS)+listing(ROOT,('.csv','.toml'))
     return sorted(paths,key=lambda p:p.stat().st_mtime_ns,reverse=True)
 
 
@@ -39,24 +70,11 @@ def load(path,base,fields):
             raw=tomllib.loads(f.read())
     if not isinstance(raw,dict) or not all(isinstance(d,dict) for d in raw.values()):
         raise ValueError('Expected settings grouped by section.')
-    # Older reports predate the optional recording settings.
-    from simulation.species import DEFAULTS
-    for k,v in DEFAULTS.items():
-        raw['evolution'].setdefault(k,v)
-    if raw['display']['max_fps']!=base['display']['max_fps']:
-        raise ValueError('Preset has a different frame limit. Match config.toml first.')
-    from simulation.mating import DEFAULTS as MATING
-    raw['evolution'].setdefault('minimum_mating_age_s',MATING['minimum_mating_age_s'])
-    from simulation.senses import settings
-    from simulation.respiration import DEFAULTS as BREATHING
-    from simulation.genetics import LOCOMOTION, METABOLISM
-    raw["terrain"] = {**BREATHING, **raw["terrain"]}
-    raw["genetics"].setdefault("fin_saving_pct",LOCOMOTION["fin_saving_pct"])
-    raw["genetics"] = {**METABOLISM, **raw["genetics"]}
-    raw["brain"] = settings(raw["brain"])
     allowed={(s,k) for s,d in base.items() for k in d}
     if {(s,k) for s,d in raw.items() for k in d}!=allowed:
         raise ValueError('Settings keys differ from this build.')
+    if raw['display']['max_fps']!=base['display']['max_fps']:
+        raise ValueError('File has a different frame limit (display.max_fps).')
     values=[]
     for s,k,label,kind,_ in fields:
         val=raw[s][k]
