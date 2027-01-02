@@ -502,7 +502,7 @@ class Inspector:
         alive = self.uid in book.living
         x, y = win.width-win.PANEL+14, win.height-110
         width = win.PANEL-28
-        fill = arcade.draw_lbwh_rectangle_filled
+        fill = win.shapes.rect
         self.controls.clear()
 
         def label(key, text, left, height, color=WHITE, bold=False, anchor='left'):

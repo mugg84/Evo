@@ -4,12 +4,14 @@ import math
 from time import perf_counter
 
 import arcade
+import numpy as np
 import zlib
 
 from graphics.landscape import terrain_image, shelter_image, heat_image, TEMPERATURES, HEAT_COLORS
 from graphics.help import Help
 from graphics.inspector import Inspector
 from graphics import screen
+from graphics.batch import Shapes
 from graphics.saves import SaveBrowser, SaveName, Hourly
 from simulation import checkpoint
 from version import VERSION
@@ -93,6 +95,7 @@ class EvolutionWindow(arcade.Window):
         self.fast_view = False
         self.heatmap = False
         self.inspector = Inspector()
+        self.shapes = Shapes()
         self.world = world
         world.survey = Survey(world,self.run_config,vars(world).pop("survey_state",None))
         self.create_world = create_world
@@ -182,7 +185,6 @@ class EvolutionWindow(arcade.Window):
         if self.heatmap:
             climate = self.world.climate
             if delta:
-                import numpy as np
                 from types import SimpleNamespace
                 climate = SimpleNamespace(temperature=climate.temperature+
                                           np.where(terrain.elevation<0,delta[1],delta[0]))
@@ -915,19 +917,21 @@ class EvolutionWindow(arcade.Window):
         pad = 18
         card_x = px + pad
         card_w = pw - 2 * pad
-        fill = arcade.draw_lbwh_rectangle_filled
-        outline = arcade.draw_lbwh_rectangle_outline
+        # Boxes are collected and drawn together; the text batch goes on top.
+        fill = self.shapes.rect
+        outline = self.shapes.outline
+        line = self.shapes.line
 
         # Sidebar background and left divider
         fill(px, 0, pw, self.height, THEME["panel_bg"])
-        arcade.draw_line(px, 0, px, self.height, THEME["panel_divider"], 2)
+        line(px, 0, px, self.height, THEME["panel_divider"], 2)
 
         fill(*self.stats_button, THEME["card_border"])
         self._label("stats", "Statistics", px + 168, self.height - 28, 10,
                     THEME["accent_mint"], bold=True, anchor_x="center")
         # Header title
         self._label("app_title", "EVOLUTION", card_x, self.height - 28, 13, THEME["text_primary"], bold=True)
-        arcade.draw_line(card_x, self.height - 46, self.width - pad, self.height - 46, THEME["panel_divider"], 1)
+        line(card_x, self.height - 46, self.width - pad, self.height - 46, THEME["panel_divider"], 1)
 
         # Status pill + Settings button row
         pill_y = self.height - 84
@@ -942,7 +946,7 @@ class EvolutionWindow(arcade.Window):
             status_text = "RUNNING"
         fill(card_x, pill_y, pill_w, pill_h, pill_bg)
         outline(card_x, pill_y, pill_w, pill_h, pill_fg, 1)
-        arcade.draw_circle_filled(card_x + 14, pill_y + pill_h * 0.5, 3.5, pill_fg)
+        self.shapes.discs([(card_x + 14, pill_y + pill_h * 0.5)], ((3.5, pill_fg),))
         self._label("state", status_text, card_x + 25, pill_y + pill_h * 0.5, 9, pill_fg, bold=True)
 
         bx, by, bw, bh = self.settings_button
@@ -955,6 +959,7 @@ class EvolutionWindow(arcade.Window):
         self._draw_footer()
         if self.inspector.uid:
             self.inspector.draw(self)
+            self.shapes.draw()
             return
 
         # Simulation clock
@@ -1067,18 +1072,19 @@ class EvolutionWindow(arcade.Window):
         # Bottom controls legend
         if hints:
             legend_top = floor - 22
-            arcade.draw_line(card_x, legend_top + 12, self.width - pad, legend_top + 12, THEME["panel_divider"], 1)
+            line(card_x, legend_top + 12, self.width - pad, legend_top + 12, THEME["panel_divider"], 1)
             for idx, (key_txt, desc_txt) in enumerate(HINTS):
                 hy = legend_top - idx * 18
                 self._label(("hk", idx), key_txt, card_x, hy, 9, THEME["text_secondary"], bold=True)
                 self._label(("hd", idx), desc_txt, card_x + 82, hy, 9, THEME["text_muted"])
+        self.shapes.draw()
 
     def _draw_footer(self):
         for name, rect, caption, background, ink in self.footer_buttons():
             x, y, width, height = rect
-            arcade.draw_lbwh_rectangle_filled(*rect, background)
+            self.shapes.rect(*rect, background)
             border = THEME["input_hover_border"] if self._hover_button == name else THEME["card_border"]
-            arcade.draw_lbwh_rectangle_outline(*rect, border, 1)
+            self.shapes.outline(*rect, border)
             self._label(("footer", name), caption, x + width/2, y + height/2, 9, ink, bold=True, anchor_x="center")
 
     def on_draw(self):
@@ -1161,16 +1167,15 @@ class EvolutionWindow(arcade.Window):
             self._sky_tint(sun)
         self._draw_food_layer()
         if self.world.web:
-            for body in self.world.web.remains:
-                if not shown(body.x, body.y):
-                    continue
-                arcade.draw_circle_filled(body.x, body.y, 3.5, (65, 16, 43))
-                arcade.draw_circle_filled(body.x, body.y, 2.4, (255, 115, 160))
+            self.shapes.discs(np.array([(b.x, b.y) for b in self.world.web.remains if shown(b.x, b.y)], 'f4'),
+                              ((3.5, (65, 16, 43)), (2.4, (255, 115, 160))))
+            self.shapes.draw()
         self._draw_organism_layer()
         if self.world.rest:
-            for o in self.world.organisms:
-                if o.sleeping and shown(o.x, o.y):
-                    arcade.draw_circle_outline(o.x,o.y,7,(203,178,255),1.3)
+            # Seven sides, as arcade chose for this size.
+            self.shapes.rings(np.array([(o.x, o.y) for o in self.world.organisms
+                                        if o.sleeping and shown(o.x, o.y)], 'f4'), 7, (203, 178, 255), 1.3, 7)
+            self.shapes.draw()
         self._draw_world_overlay()
 
         # Screen-space UI pass

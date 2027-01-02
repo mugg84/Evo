@@ -9,6 +9,18 @@
 - Sessions 1, 2, 3A, 3B (`e023165`) and 3C (`2eb35f0`) are committed on `redesign-v2`, not pushed (the 3B section below predates its commit)
 - Audits A1-A6 complete (2026-12-31). The sections after Session 1 describe the audits (pre-redesign code)
 
+## CPU performance session 2: drawing (2027-01-02, branch `cpu-optimisation`)
+
+Approved items only. No simulation code changed. The DirectSound, gapless-loop and stutter work is **dropped** (user decision: music works on Ubuntu on the same laptop; Windows overhead is the likely explanation; no demonstrated audio bug).
+
+- `graphics/__init__.py`: pyglet `debug_gl` off. `EVOLUTION_GL_DEBUG=1` turns it on
+- `graphics/batch.py` (new): sleep rings, carcasses, sidebar and inspector boxes are each drawn in one call, with arcade's own geometry
+- Screenshots against the previous code, 8 views: 0-6 pixels differ (single-pixel edge rounding)
+- `session5a_tests.py` and `session5c_tests.py` pass. Other suites and benchmarks not run
+- Frame time, same scene (375 creatures, 190 carcasses, half asleep, RTX 3090, hidden window): 8.8 to 2.9 ms, against the previous code with the error check already off. One run each, not a benchmark
+- Still costly: organism sprite updates (about 3 ms profiled), Arcade text outside the sidebar batch (solar panel, Statistics). Not worth more work now
+- Next, not approved: simulation items 4 below (`Recognition.record`, per-creature loops)
+
 ## CPU performance session 1: investigation and music file fix (2027-01-02, branch `cpu-optimisation`, uncommitted)
 
 ### Music file (done)

@@ -73,6 +73,7 @@ Python 3.12, NumPy 2, Arcade 3.3.3 (`pyproject.toml`, `uv.lock`). `Setup.cmd` bu
 | `settings.py` | Settings editor (draft only) |
 | `saves.py` | Load browser, save naming, hourly autosave |
 | `inspector.py`, `statistics.py`, `field_report.py` | Creature inspector, charts, PNG report |
+| `batch.py` | Many flat shapes in one draw call |
 | `background_music.py` | Music keys F10-F12 |
 
 **Controls.** The F1 guide (`graphics/help.py`) is the full list. Arrows move the camera; Shift + Up / Down change speed.
