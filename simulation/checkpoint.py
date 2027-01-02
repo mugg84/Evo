@@ -64,7 +64,7 @@ def snapshot(world, config, speed, *, binary=False):
         "recurrence": ([(o.uid, o.brain.feedback.tolist(), o.brain.state.tolist())
                         for o in world.organisms] if world.recurrent_rng is not None else None),
         "survey": world.survey.snapshot() if world.survey else getattr(world,'survey_state',None),
-        "version": 41, "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
+        "version": 42, "run": getattr(world,"run",None), "experiment": getattr(world,"experiment",None), "mating": world.mating.snapshot(world.organisms), "next_neuron_id": world.structure.next_id,
         "predation": world.web.snapshot() if getattr(world,"web",None) else None, "lineage": world.lineage.snapshot(world.organisms), "config": config, "speed": speed,
         "rng": {name: rng.bit_generator.state for name, rng in generators(world).items()},
         "recognition": world.recognition.snapshot(world),
@@ -98,8 +98,9 @@ def clean_name(value):
     return value
 
 
-def save(world, config, speed, title=None, automatic=False):
-    DIRECTORY.mkdir(parents=True,exist_ok=True)
+def save(world, config, speed, title=None, automatic=False, directory=None):
+    directory = directory or DIRECTORY
+    directory.mkdir(parents=True,exist_ok=True)
     seconds = world.history.tick // world.ticks_per_second
     stamp = datetime.now().strftime("%Y-%m-%d  %H-%M-%S-%f")
     name = f"{stamp}    {seconds//60}m {seconds%60:02}s    {len(world.organisms)} alive.evo"
@@ -107,8 +108,8 @@ def save(world, config, speed, title=None, automatic=False):
         name = clean_name(title)+'.evo'
     elif automatic:
         name = 'Auto    '+name
-    target = DIRECTORY / name
-    temp = NamedTemporaryFile(dir=DIRECTORY, delete=False)
+    target = directory / name
+    temp = NamedTemporaryFile(dir=directory, delete=False)
     path = Path(temp.name)
     try:
         with temp, zipfile.ZipFile(temp, "w") as file:
@@ -135,7 +136,7 @@ def save(world, config, speed, title=None, automatic=False):
                 break
             except FileExistsError:
                 number += 1
-                target = DIRECTORY / f"{name[:-4]} ({number}).evo"
+                target = directory / f"{name[:-4]} ({number}).evo"
     finally:
         path.unlink(missing_ok=True)
     return target
@@ -198,7 +199,7 @@ def load(path, create_world):
         try:
             with zipfile.ZipFile(path) as file:
                 data = json.loads(file.read("state.json"))
-                if data["version"] != 41:
+                if data["version"] != 42:
                     raise ValueError("Start a new world. This save is from an earlier version.")
                 return _restore(data, create_world, file)
         except (zipfile.BadZipFile, RuntimeError) as exc:
@@ -268,7 +269,7 @@ def _restore(data, create_world, file):
     world.structure.next_id = next_id
     upgrade_rng = (np.random.default_rng([config['world']['random_seed'],1550])
                    if data["version"] < 21 else None)
-    if data["version"] == 41:
+    if data["version"] == 42:
         world.organisms = []
         outputs = 3 + int(bool(world.web)) + int(bool(world.rest))
         with file.open("brains.f64") as stream:
@@ -365,4 +366,5 @@ def _restore(data, create_world, file):
     world.recognition.restore(world,data["recognition"])
     world.settings_history = restore_history(data["settings_history"], history.tick)
     world.survey_state=data.get("survey")
+    world.run, world.experiment = data["run"], data["experiment"]
     return world, config, speed

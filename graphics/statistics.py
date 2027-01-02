@@ -900,32 +900,27 @@ class Statistics:
         def button(tag,label,x,y,width,action,colour=WHITE):
             self.button(tag,label,(x,y-16,width,32),action,colour=colour,size=11)
 
-        if world.organisms:
-            button('csv','Stop CSV' if s.path else 'Record CSV',w-167,h-119,149,
-                   lambda: s.toggle(world),GOLD if s.path else MINT)
-        status=s.error or ('Recording   ' if s.path else 'Saved   ')+'reports/'+s.filename if hasattr(s,'filename') else f'CSV every {s.delay//world.history.hz} simulated seconds'
-        self.text('file',status,20,h-119,RED if s.error else MINT if s.path else MUTED,11)
         gap='—' if s.divergence is None else f'{s.divergence:.2f}%'
         cards=[('Species',s.total,MINT),('Candidates',len(s.rows)-s.total,BLUE),
                ('Mean gap (sample)' if len(s.rows)>128 else 'Mean group gap',gap,WHITE),('Mixed births',s.cross,GOLD),('Extinctions',s.extinctions,RED)]
         width=(w-30)/5
         for j,(label,value,col) in enumerate(cards):
             x=18+j*width
-            fill(x,h-219,width-7,72,CARD)
-            self.text(('k',j),label,x+13,h-165,MUTED,11)
-            self.text(('v',j),str(value),x+13,h-196,col,17,bold=True)
+            fill(x,h-181,width-7,72,CARD)
+            self.text(('k',j),label,x+13,h-127,MUTED,11)
+            self.text(('v',j),str(value),x+13,h-158,col,17,bold=True)
 
-        limit=max(1,min(9,(h-490)//32))
+        limit=max(1,min(9,(h-452)//32))
         self.offset=min(self.offset,max(0,(len(s.rows)-1)//limit)*limit)
-        bottom=h-269-limit*32
-        fill(18,bottom,w-36,h-229-bottom,CARD)
+        bottom=h-231-limit*32
+        fill(18,bottom,w-36,h-191-bottom,CARD)
         headings=['Group','Alive','Births','Deaths','Mixed','Depth','Size','Muscle','Agility','Plant/Scav/Kill %']
         keys=['group','alive','births','deaths','mixed_births','generations','size','muscle','agility','energy']
         if w<1050:
             headings,keys=headings[:6]+headings[-1:],keys[:6]+keys[-1:]
         step=(w-72)/len(keys)
         for j,name in enumerate(headings):
-            self.text(('head',j),name,32+j*step,h-249,MUTED,11,bold=True)
+            self.text(('head',j),name,32+j*step,h-211,MUTED,11,bold=True)
         shown=s.rows[self.offset:self.offset+limit]
         # Lifetime feeding energy of each group's living members, by source.
         energy=defaultdict(lambda:[0.,0.,0.])
@@ -936,7 +931,7 @@ class Statistics:
                 for j,k in enumerate(('nonmeat','carrion','hunted')):
                     sums[j]+=getattr(record,k)
         for k,r in enumerate(shown):
-            y=h-283-k*32
+            y=h-245-k*32
             rect=(20,y-15,w-40,30)
             if k%2==0:
                 fill(*rect,(22,38,53))
@@ -952,7 +947,7 @@ class Statistics:
                 self.text(('row',k,j),f'{val:.2f}' if isinstance(val,float) else str(val),
                           32+j*step,y,WHITE if j else MINT if confirmed else BLUE,11,bold=j==0)
         if not s.rows:
-            self.text('empty','No living groups',32,h-283,MUTED,12)
+            self.text('empty','No living groups',32,h-245,MUTED,12)
         button('prev','Previous',w-218,bottom-24,98,lambda: setattr(self,'offset',max(0,self.offset-limit)))
         button('next','Next',w-115,bottom-24,97,lambda: setattr(self,'offset',self.offset+limit))
         self.text('page',f'Page {1+self.offset//limit} of {max(1,(len(s.rows)+limit-1)//limit)}     Click a group to inspect a living member',20,bottom-24,MUTED,10)
@@ -1035,4 +1030,4 @@ class Statistics:
         self.table('strikes', self.cell(3,2,2), 'Strike outcomes', ('Measure','Recent','All'),
                    [(('Hits', *hits), WHITE), (('Strikes on sleepers', *amount('strikes_on_sleepers')), WHITE)])
         self.note(f'Recent: last {seconds:.0f} simulated seconds. All: since tracking began at {clock(d.start//world.history.hz)}. '
-                  f'Totals freeze at extinction.   {"CSV on" if world.survey.path else "CSV controls on the Species tab"}.')
+                  'Totals freeze at extinction.')

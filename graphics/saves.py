@@ -10,12 +10,13 @@ class SaveBrowser:
     def __init__(self, win):
         self.win = win
         self.times = {}
-        for file in checkpoint.DIRECTORY.glob("*.evo"):
-            try:
-                if file.is_file():
-                    self.times[file] = file.stat().st_mtime_ns
-            except OSError:
-                continue
+        for folder in win.save_directories():
+            for file in folder.glob("*.evo"):
+                try:
+                    if file.is_file():
+                        self.times[file] = file.stat().st_mtime_ns
+                except OSError:
+                    continue
         self.files = sorted(self.times,key=lambda p:(self.times[p],p.name),reverse=True)
         self.index = 0
         self.error = ""
@@ -66,7 +67,8 @@ class SaveBrowser:
             stamp = datetime.fromtimestamp(self.times[path]/1e9).strftime('%Y-%m-%d   %H:%M:%S')
             label(("date",i%self.count),stamp,self.left+14,rect[1]+20,10,THEME["text_secondary"])
             limit = max(10,int((self.width-210)/9))
-            title = path.stem if len(path.stem)<=limit else path.stem[:limit-1]+'…'
+            title = path.stem if path.parent == checkpoint.DIRECTORY else f'{path.parent.parent.name}  /  {path.stem}'
+            title = title if len(title)<=limit else title[:limit-1]+'…'
             label(("file", i % self.count), title, self.left+192, rect[1]+20,
                   11, THEME["accent_mint" if selected else "text_primary"])
         footer = (f"{self.index+1} / {len(self.files)}" if self.files
@@ -98,7 +100,7 @@ class SaveName:
         elif symbol in (arcade.key.ENTER,arcade.key.NUM_ENTER):
             w = self.win
             try:
-                path = checkpoint.save(w.world,w.run_config,w.speed,title=self.value)
+                path = w.save_world(title=self.value)
             except (OSError,ValueError,TypeError) as exc:
                 self.error = str(exc)[:75]
                 return
@@ -144,7 +146,7 @@ class Hourly:
         if self.due is None or now<self.due or now<self.retry:
             return
         try:
-            path = checkpoint.save(win.world,win.run_config,win.speed,automatic=True)
+            path = win.save_world(automatic=True)
         except (OSError,TypeError,ValueError,OverflowError,MemoryError) as exc:
             self.failed = True
             self.retry = now+60

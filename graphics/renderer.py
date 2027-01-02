@@ -367,6 +367,18 @@ class EvolutionWindow(arcade.Window):
         if name == "help":
             self.toggle_help()
 
+    def save_world(self, title=None, automatic=False):
+        return checkpoint.save(self.world, self.run_config, self.speed, title=title,
+                               automatic=automatic, directory=self.save_directory())
+
+    def save_directory(self):
+        """Where this world's saves go; None is the ordinary saves folder."""
+        return None
+
+    def save_directories(self):
+        """Every folder the load list shows."""
+        return [checkpoint.DIRECTORY]
+
     def load_selected(self):
         if not self.browser.files:
             return
@@ -473,9 +485,10 @@ class EvolutionWindow(arcade.Window):
     def on_text(self, text):
         if self.help_open:
             return
-        if isinstance(self.browser,SaveName):
-            self.browser.text(text)
-        elif self.editor and not self.browser:
+        if self.browser:
+            if hasattr(self.browser,"text"):
+                self.browser.text(text)
+        elif self.editor:
             self.editor.text(text)
 
     def on_key_release(self, symbol, modifiers):
@@ -535,7 +548,7 @@ class EvolutionWindow(arcade.Window):
             return
         if symbol == arcade.key.F5 and not self.editor:
             try:
-                path = checkpoint.save(self.world, self.run_config, self.speed)
+                path = self.save_world()
                 self.notify(f"Saved   /   {path.name}")
             except (OSError, ValueError, TypeError) as exc:
                 self.notify(f"Save failed. {str(exc)[:65]}")
@@ -741,10 +754,7 @@ class EvolutionWindow(arcade.Window):
         if self.help_open or self.browser or self.editor or self.paused:
             return
         if self.world.survey.features != schema(self.world):
-            recording = bool(self.world.survey.path)
-            self.world.survey = Survey(self.world,self.run_config)
-            if recording and not self.world.survey.path:
-                self.world.survey.toggle(self.world)
+            self.world.survey = Survey(self.world,self.run_config,timeline=self.world.survey.timeline)
             self.notify("Trait set changed. Species tracking restarted.")
         self.hourly.poll(self,perf_counter())
         # Run whole fixed ticks. Bound catch-up work to keep input responsive.

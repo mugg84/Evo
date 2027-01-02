@@ -330,11 +330,8 @@ CATEGORIES = [
               num("display", "simulation_speed", "Starting speed (×)", 40)),
         more("Timing", whole("world", "ticks_per_second", "Ticks per simulated second", 1000)),
     ]),
-    ("Reports", [
-        basic("CSV recording",
-              on("evolution", "csv_auto", "Start CSV automatically"),
-              whole("evolution", "csv_interval", "CSV interval (simulated s)", 86400)),
-        more("Species detection",
+    ("Species", [
+        basic("Species detection",
              whole("evolution", "confirmation_generations", "Generations to confirm a species", 1000)),
     ]),
 ]

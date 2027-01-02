@@ -1,4 +1,4 @@
-"""Portable numeric settings: named presets, exports and recording settings."""
+"""Portable numeric settings: named presets and exports."""
 import csv
 from datetime import datetime
 import json
@@ -8,9 +8,18 @@ import tomllib
 from version import VERSION
 
 HOME=Path(__file__).resolve().parent
-ROOT=HOME/'reports'      # Recording output.
+ROOT=HOME/'reports'      # Generated reports; older CSV recordings can still be imported.
 PRESETS=HOME/'presets'   # Named presets.
 EXPORTS=HOME/'exports'   # Named configuration exports.
+# Settings that no longer exist. Files written before their removal still load.
+RETIRED=(('evolution','csv_auto'),('evolution','csv_interval'))
+
+
+def drop_retired(data):
+    for section,key in RETIRED:
+        if isinstance(data.get(section),dict):
+            data[section].pop(key,None)
+    return data
 
 
 def clean_name(value):
@@ -70,6 +79,7 @@ def load(path,base,fields):
             raw=tomllib.loads(f.read())
     if not isinstance(raw,dict) or not all(isinstance(d,dict) for d in raw.values()):
         raise ValueError('Expected settings grouped by section.')
+    drop_retired(raw)
     allowed={(s,k) for s,d in base.items() for k in d}
     if {(s,k) for s,d in raw.items() for k in d}!=allowed:
         raise ValueError('Settings keys differ from this build.')

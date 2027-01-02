@@ -4,12 +4,10 @@ Each text describes what the simulation code does; docs/MECHANICS.md has the for
 """
 
 TEXTS = {
-    # Simulation and reports
+    # Simulation
     ('world', 'random_seed'): 'Seed for founders, food and all random events. The same seed and settings repeat the same run. The terrain map has its own seed.',
     ('world', 'ticks_per_second'): 'Fixed simulation steps per simulated second. Higher is finer and costs more computing; results differ between tick rates.',
     ('display', 'simulation_speed'): 'Speed a new run starts at, as a multiple of real time. Shift+↑ and Shift+↓ change it while running. The computer may not reach high values.',
-    ('evolution', 'csv_auto'): 'Starts CSV recording in the reports folder as soon as a world starts.',
-    ('evolution', 'csv_interval'): 'Simulated seconds between CSV snapshots. Smaller gives finer data and larger files. After a live change the next snapshot is one new interval away.',
     ('evolution', 'confirmation_generations'): 'Generations of within-group births before a candidate group counts as a species. Higher is stricter.',
     ('organisms', 'initial_population'): 'Creatures at the start of a new world.',
     ('organisms', 'initial_energy'): 'Founder energy at size 1, scaled by size squared. Cannot exceed the energy cap.',

@@ -257,8 +257,6 @@ class Settings(SettingsView):
         key = FIELDS[i][:2]
         if key==('display','simulation_speed'):
             return 'Locked: starting speed of a new world. Use Shift+↑ / Shift+↓ during a run.'
-        if key==('evolution','csv_auto'):
-            return 'Locked: applies when a world starts. Use Record CSV in Statistics.'
         if key in every_live_key():
             return 'Locked: its feature is not active in this world.'
         note = f'Locked, new world required: {lock_reason(key)}.'

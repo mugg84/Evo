@@ -12,7 +12,7 @@ def load(path=None):
     """Personal defaults when saved, otherwise factory. Keys a file lacks come from factory."""
     if path is None:
         path = PERSONAL if PERSONAL.exists() else FACTORY
-    data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    data = presets.drop_retired(tomllib.loads(path.read_text(encoding="utf-8-sig")))
     if path != FACTORY:
         factory = tomllib.loads(FACTORY.read_text(encoding="utf-8"))
         for section, values in data.items():

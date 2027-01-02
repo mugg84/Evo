@@ -35,7 +35,7 @@ def fields(w):
           'scent_lifetime_s scent_compatibility instinct_energy_low_pct instinct_energy_full_pct '
           'instinct_oxygen_low_pct instinct_oxygen_full_pct instinct_fatigue_start instinct_fatigue_stop '
           'instinct_injury_stop injury_half_life_s scent_diffusion scent_half_life scent_range scent_sensitivity '
-          'mutation_probability_per_weight mutation_strength unique_neuron_pct csv_interval')
+          'mutation_probability_per_weight mutation_strength unique_neuron_pct')
     allow('brain','sensory_range field_of_vision_degrees add_neuron_pct remove_neuron_pct neuron_cost')
     p=w.perception
     if p.vibration and w.interactions:
@@ -158,10 +158,6 @@ def apply(w,config):
         for o in staged.organisms:
             o.body=genetics.express(o.body.genes,staged)
     physiology=updates['_physiology']=Physiology(staged)
-    # Write a clean pre-intervention boundary without duplicate timestamps.
-    if survey.path and survey.next_write-survey.delay!=w.history.tick:
-        survey.sample(w)
-        survey.export(w)
     if w.genetics:
         # Update in place: climate, movement and respiration hold this same object.
         vars(w.genetics).update(vars(updates.pop('genetics')))
@@ -171,9 +167,4 @@ def apply(w,config):
         o.body=new.body
     settings_log.record(w,settings_log.flatten(old_config),settings_log.flatten(config))
     survey.config=config
-    survey.delay=max(1,int(config['evolution']['csv_interval']))*w.history.hz
-    if survey.path:
-        if ('evolution','csv_interval') in changes:
-            survey.next_write=w.history.tick+survey.delay
-        survey.log_change(w)
     return len(changes)

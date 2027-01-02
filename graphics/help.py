@@ -30,7 +30,7 @@ COLUMNS = (
         ("F2", "Fullscreen on / off"),
         ("Tab", "Statistics (Esc closes)"),
         ("H", "Temperature heat map"),
-        ("F3", "Save a CSV and PNG report (pauses)"),
+        ("F3", "Reports & experiments (waits while open)"),
         ("F4", "Extinction sound on / off"),
     )),
      ("Saving & loading", (

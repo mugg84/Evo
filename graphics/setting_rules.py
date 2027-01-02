@@ -7,7 +7,7 @@ LOWS = {
     ("world", "width"): 400, ("world", "height"): 400, ("world", "ticks_per_second"): 1,
     ("display", "simulation_speed"): .25, ("terrain", "feature_size"): 20,
     ("terrain", "season_days"): 1, ("terrain", "day_seconds"): 1, ("terrain", "night_vision_pct"): 1,
-    ("evolution", "csv_interval"): 1, ("evolution", "confirmation_generations"): 1,
+    ("evolution", "confirmation_generations"): 1,
     ("brain", "hidden_neurons"): 1, ("brain", "min_neurons"): 1, ("brain", "max_neurons"): 1,
     ("genetics", "minimum"): .25, ("genetics", "maximum"): 1,
 }

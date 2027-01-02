@@ -11,6 +11,7 @@ from simulation.world import World
 
 # Window mode and size, kept apart from settings and presets. Ignored by Git.
 DISPLAY_STATE = Path(__file__).with_name("display_state.json")
+REPORT_STATE = Path(__file__).with_name("report_state.json")  # Last selected report types.
 
 
 def create_world(config):
@@ -33,7 +34,7 @@ def startup_config():
 
 def main():
     config, warning = startup_config()
-    window = EvolutionWindow(create_world, config, display_file=DISPLAY_STATE)
+    window = EvolutionWindow(create_world, config, display_file=DISPLAY_STATE, report_file=REPORT_STATE)
     window.editor.error = warning
     window.run()
 

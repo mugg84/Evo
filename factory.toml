@@ -109,8 +109,6 @@ hidden_neurons = 18
 
 [evolution]
 minimum_mating_age_s = 200.0
-csv_auto = 1
-csv_interval = 30
 confirmation_generations = 3
 unique_neuron_pct = 50.0
 willingness_pct = 40.0
